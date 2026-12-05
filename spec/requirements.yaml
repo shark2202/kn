@@ -1,0 +1,491 @@
+# 需求台账：本仓库唯一的需求事实源。
+#
+# 这是一条「需求 → 设计 → 测试」的链，不是清单。字段含义：
+#   id          稳定标识（FR-xx 功能 / NFR-xx 非功能），永不复用、永不重编号
+#   title       一句话
+#   source      对等来源：上游 knowledge-compiler 的哪个能力（证明「对等」不靠自述）
+#   corruption  它防的是哪种腐坏（见 spec/02-requirements.md 的五种腐坏）
+#   statement   需求本体（可判定，不含「友好/高效」这类评价词）
+#   acceptance  验收判据（每条都能被命令或断言判定）
+#   design      设计引用，格式 <path> 或 <path>::<Symbol>
+#   tests       测试引用，格式 <path>::<Class>::<test_method>，必须真实存在
+#   status      implemented | designed | deferred
+#   why_not     当 status != implemented 时必填：为什么还没做、什么条件下才做
+#
+# 校验：cargo run --bin trace -- --check（tests/traceability.rs 会自动跑）
+
+meta:
+  product: kn
+  version: 0.1.0
+  # 对等的上游基线：没有这个 commit，所有「对等」都无从比较
+  baseline:
+    repo: GoogleCloudPlatform/knowledge-compiler
+    version: 1.3.2
+    commit: 8d6e9e0
+  spec: OKF v0.3
+  # 反向覆盖的唯一豁免。空 = 每个测试都必须能追到某条需求。
+  # 门禁无法追溯自身；它的正确性由「引用断了就红」来证明（见 tests/traceability.rs）
+  untraced_allowlist:
+    - tests/traceability.rs::traceability_gate
+
+requirements:
+  # ---------- 建库与摄入 ----------
+  - id: FR-01
+    title: 脚手架出一个通过体检的空库
+    source: "upstream: vault-init"
+    corruption: 无（起点）
+    statement: >
+      `kn init <path>` 幂等地产出 OKF v0.3 bundle 布局：raw/assets/、wiki/{sources,entities,
+      concepts,patterns,synthesis}/、根 index.md（含 okf_version/title/description）、log.md
+      （无 frontmatter、## YYYY-MM-DD 逆序）、purpose.md、无 frontmatter 的 wiki/**/index.md。
+      已存在的文件不得被覆盖。
+    acceptance:
+      - 新库 `kn lint` 退出 0 且 is_healthy=true
+      - 再次 `init` 的 created 列表为空、skipped 非空
+      - 根 index.md 的 okf_version == "0.3"
+    design: ["src/scaffold.rs::init_vault", "spec/03-domain-model.md::bundle-layout"]
+    tests:
+      - tests/engine.rs::scaffold_lints_clean
+      - tests/engine.rs::scaffold_is_idempotent
+      - src/scaffold.rs::scaffold_creates_expected_layout
+    status: implemented
+
+  - id: FR-02
+    title: 证据摄入与 SHA-256 去重
+    source: "upstream: vault-extract"
+    corruption: "① 输入进不来 / 进重了"
+    statement: >
+      `kn ingest <file|dir>` 把 md/txt/html 抽取为 raw/<Title>.md，正文附 source 名与
+      sha256；同一 sha256 第二次不重写（记入 cached）。显式点名不支持的类型必须失败，
+      批量扫描中的不支持类型只记 skipped。
+    acceptance:
+      - 同一文件二次 ingest：written 为空、cached 长度 1
+      - `--force` 时重写
+      - 显式 ingest 一个 .pptx 退出码 2
+      - 抽取后 `kn lint` 仍 is_healthy
+    design: ["src/ingest.rs::ingest", "src/ingest.rs::extract", "spec/03-domain-model.md::raw-layer"]
+    tests:
+      - tests/engine.rs::ingest_caches_by_sha256
+      - tests/engine.rs::ingest_rejects_unsupported_types
+      - tests/engine.rs::ingest_does_not_break_lint
+      - src/ingest.rs::html_extraction_skips_scripts
+      - src/ingest.rs::sha256_matches_known_vector
+      - src/ingest.rs::safe_name_strips_path_separators
+    status: implemented
+
+  # ---------- 编译（判断型，agent 执行） ----------
+  - id: FR-03
+    title: 编译契约：raw → wiki 的六条硬要求
+    source: "upstream: /ingest pass1+pass2, compiler_protocol.md"
+    corruption: "② 上下文塞不下（预编译替代现场重读）"
+    statement: >
+      编译不是本引擎的职责，但必须有可判定的契约：每篇 wiki 笔记 type 非空、
+      sources[].id 与脚注一一对应、generated.by/at 必填、不写 verified、出现在 index.md、
+      `kn lint --strict` 退出 0。缺任一条即被信号捕捉。
+    acceptance:
+      - 违反 type / 脚注 / 索引 任一条，`kn lint --strict` 退出 1
+      - 契约文本与断言的信号名一一对应
+    design: ["spec/04-interfaces.md::compile-contract", "docs/design.md::编译步骤raw--wiki怎么用"]
+    tests: []
+    status: designed
+    why_not: >
+      编译需要判断（分类、命名、摘要），属于 agent 的活。本仓库只提供契约与体检，
+      不提供生成器——提供生成器就会把「不可复现的内容」伪装成确定性产物。
+
+  - id: FR-04
+    title: 会话蒸馏（聊天轨迹 → 笔记）
+    source: "upstream: /distill-session"
+    corruption: "① 输入进不来（会话里的决策丢失）"
+    statement: 从会话轨迹里回捞新发现的架构决策/实体/修复，按 FR-03 契约写成笔记。
+    acceptance:
+      - 蒸馏出的笔记通过 `kn lint --strict`
+    design: ["spec/04-interfaces.md::compile-contract"]
+    tests: []
+    status: deferred
+    why_not: >
+      依赖 agent 宿主的会话记录格式，不同宿主不同；且这一步是纯判断型。等出现第二个
+      宿主时再抽象，现在抽象必然抽错。
+
+  # ---------- 体检（本产品的重心） ----------
+  - id: FR-05
+    title: 结构体检：六组信号 + 两条健康线
+    source: "upstream: vault-lint"
+    corruption: "④ 看起来正常，其实已不可信"
+    statement: >
+      `kn lint` 计算并报告 broken_links/wanted_pages、table_invariant_violations、
+      orphan_notes、missing_from_index、missing_frontmatter、conformance_errors、
+      dangling_footnotes、stale_notes、stale_verification_notes、workspace_profile_warnings，
+      并给出 is_healthy（硬错误）与 strict_passed（含告警）两条线。
+    acceptance:
+      - 健康库：以上全部为空、is_healthy=true、strict_passed=true
+      - 缺陷库：每一类信号各自非空，且 is_healthy=false
+      - 围栏块/行内代码里的 [[...]] 不计为链接
+    design: ["src/lint.rs::run_lint", "src/vault.rs::mask_code", "spec/03-domain-model.md::invariants"]
+    tests:
+      - tests/lint.rs::green_vault_is_healthy
+      - tests/lint.rs::broken_vault_is_unhealthy
+      - tests/lint.rs::broken_wikilink_and_wanted_page
+      - tests/lint.rs::table_pipe_invariant
+      - tests/lint.rs::orphans_and_index_coverage
+      - tests/lint.rs::missing_frontmatter
+      - tests/lint.rs::conformance_errors_cover_three_notes
+      - tests/lint.rs::dangling_footnote
+      - tests/lint.rs::code_fences_and_spans_are_ignored
+      - src/vault.rs::mask_hides_fenced_and_inline_code
+      - src/vault.rs::mask_keeps_line_structure
+      - src/spec.rs::validation_messages
+      - src/spec.rs::status_currentness
+      - src/spec.rs::superseded_pairing
+      - src/spec.rs::footnotes_only_enforced_when_citations_used
+      - tests/lint.rs::green_vault_counts
+    status: implemented
+
+  - id: FR-06
+    title: 信任分层由时间戳门控
+    source: "upstream: OKF v0.3 §5.3 derive_trust_tier"
+    corruption: "④ 验证失效（改完内容忘了重新验）"
+    statement: >
+      三档 unverified/machine-confirmed/human-reviewed。verify 事件只在
+      verified[].at >= generated.at 时计数；human: 前缀需非空 id；naive 时间戳在
+      generated.at 存在时不算数。
+    acceptance:
+      - 无 verified → unverified
+      - process:/team:/<tool>/<ver> → machine-confirmed
+      - 任一当前 human:<id> → human-reviewed
+      - 全部事件早于 generated.at → unverified 且进入 stale_verification_notes
+    design: ["src/spec.rs::derive_trust_tier", "src/spec.rs::has_stale_verifications"]
+    tests:
+      - src/spec.rs::trust_tiers
+      - src/spec.rs::verification_older_than_generated_confers_no_trust
+      - src/spec.rs::naive_timestamps
+      - tests/lint.rs::stale_verification_flagged
+      - tests/lint.rs::green_vault_trust_tiers
+    status: implemented
+
+  - id: FR-07
+    title: 过期判定 fail-closed
+    source: "upstream: OKF v0.3 §5.5 / §11.2 is_stale"
+    corruption: "④ 该过期的没过期"
+    statement: >
+      stale_after 缺失或空白 → 不过期；可解析且 now >= stale_after → 过期；
+      不可解析 → 判定为过期（并作为 conformance error）。
+    acceptance:
+      - "stale_after: next tuesday" → stale_notes 有该笔记
+      - 未来时间 → 不过期
+      - 缺失 → 不过期
+    design: ["src/spec.rs::is_stale", "src/spec.rs::parse_iso_datetime"]
+    tests:
+      - src/spec.rs::staleness_fails_closed
+      - tests/lint.rs::unparseable_stale_after_fails_closed
+      - src/spec.rs::iso_parsing_edges
+    status: implemented
+
+  - id: FR-08
+    title: 五类认识论边可计数
+    source: "upstream: OKF v0.3 §4.1 x-kc-* + epistemic_edge_counts"
+    corruption: "④ 矛盾被藏在正文里"
+    statement: >
+      从 frontmatter 的 x-kc-{corroborates,complements,extends,contradicts,supersedes}
+      （以及无前缀遗留键）抽取边并按类型计数；同一笔记内 (类型, 目标) 去重。
+    acceptance:
+      - 健康库计数为 8/39/8/1/1（与上游逐字段一致）
+      - 同一目标重复声明只计一次
+    design: ["src/lint.rs::run_lint", "src/vault.rs::epistemic_edge_type", "src/vault.rs::outbound_links"]
+    tests:
+      - tests/lint.rs::green_vault_epistemic_edges
+      - tests/lint.rs::broken_vault_edge_counts
+      - src/vault.rs::epistemic_keys_and_types
+    status: implemented
+
+  - id: FR-09
+    title: 事实修正 tri-state（更新规范 / 重述改链接 / 历史不动）
+    source: "upstream: vault-correct"
+    corruption: "③ 事实变了但历史被改写、当前认知散落多处"
+    statement: >
+      提供 plan-and-apply 的修正流程：定位规范笔记、把散落的重述替换为链接、
+      历史源（raw/ 与带日期的会议记录）一律不改；默认 dry-run，需显式 --apply。
+    acceptance:
+      - dry-run 不写盘（文件 mtime 与内容不变）
+      - 修正后重述处变成链接且 lint 仍健康
+      - raw/ 下的文件零改动（可用哈希验证）
+    design: ["spec/04-interfaces.md::correct-contract"]
+    tests: []
+    status: deferred
+    why_not: >
+      写路径是风险与复杂度的主要来源，且「哪句是重述」需要语义判断。当前只提供
+      只读体检；修正由人或 agent 执行。等项目出现真实的批量修正需求（>20 处）再做。
+
+  # ---------- 消费 ----------
+  - id: FR-10
+    title: 多字段 BM25 检索（零索引文件）
+    source: "upstream: vault-query"
+    corruption: "② 上下文塞不下（按需取，而不是全量塞）"
+    statement: >
+      内存多字段 Okapi BM25（k1=1.5, b=0.75；title 3.0 / aliases 2.5 / tags 2.0 /
+      headings 1.5 / body 1.0），不落任何索引文件；无命中返回空列表。
+    acceptance:
+      - 相关查询首条命中目标笔记
+      - 无关词返回空列表（退出码 1）
+      - 仓库内不产生 .sqlite/索引文件
+    design: ["src/query.rs::search", "spec/04-interfaces.md::query-contract"]
+    tests:
+      - tests/engine.rs::query_ranks_and_excludes_absent_terms
+      - tests/engine.rs::cli_query_exit_code_without_hits
+      - src/query.rs::tokenizes_unicode_identifiers
+      - src/query.rs::empty_query_returns_nothing
+    status: implemented
+
+  - id: FR-11
+    title: 跨库联邦检索
+    source: "upstream: vault-query --federated --patterns-path"
+    corruption: "⑤ 知识出不去"
+    statement: 同时检索本地 vault 与团队 patterns 仓，结果按分数合并并标注来源。
+    acceptance:
+      - 两个库的命中在同一次输出中可区分来源
+    design: ["spec/04-interfaces.md::query-contract"]
+    tests: []
+    status: deferred
+    why_not: >
+      依赖 FR-14（patterns 仓）先存在。单独做联邦检索而没有可分享的库，是空转。
+
+  - id: FR-12
+    title: 单文件交互式图导出
+    source: "upstream: vault-graph --export"
+    corruption: 无（定位/理解）
+    statement: >
+      `kn graph --out <file.html>` 输出自包含 HTML：节点=笔记、边=入链去重后的 pair、
+      内嵌正文（>4000 字符标注 truncated）、零外部请求（无 CDN、无 http(s) 引用）。
+    acceptance:
+      - 导出文件中 http:// 与 https:// 出现次数为 0
+      - 节点数等于 vault 笔记数
+    design: ["src/graph.rs::export_html", "src/graph.rs::build_payload"]
+    tests:
+      - tests/engine.rs::graph_export_is_self_contained
+    status: implemented
+
+  - id: FR-13
+    title: 常驻 3D WebGL 服务
+    source: "upstream: vault-graph --serve + sidecars/vault_graph"
+    corruption: 无（体验）
+    statement: 本地 loopback 常驻服务，提供 3D 力导向图、Mermaid/表格内联渲染、搜索面板。
+    acceptance:
+      - 仅监听 127.0.0.1
+    design: ["spec/04-interfaces.md::graph-contract"]
+    tests: []
+    status: deferred
+    why_not: >
+      上游用 9,505 行换一个好看的 3D 视图。导出单文件已满足「定位笔记」的用途；
+      常驻服务引入端口占用、进程生命周期、鉴权面，收益/成本比不划算。
+
+  # ---------- 外部化 ----------
+  - id: FR-14
+    title: 团队 patterns 分享与拉取
+    source: "upstream: vault-sync-patterns share/pull, /vault-share, /vault-pull"
+    corruption: "⑤ 知识出不去（每个项目从零重学）"
+    statement: >
+      把可复用概念脱敏后推到团队 git 仓（--open-pr），再以 --ff-only 安全拉回；
+      冲突不得自动合并。
+    acceptance:
+      - 分享前后本地 raw/ 零改动
+      - 拉取使用 ff-only，落后时拒绝而非强合
+    design: ["spec/04-interfaces.md::share-contract"]
+    tests: []
+    status: deferred
+    why_not: >
+      没有团队仓就没有分享。且这是唯一的外发路径，必须在 FR-15（DLP 门禁）之后才能做——
+      顺序反了就是把泄漏做成流程。
+
+  - id: FR-15
+    title: DLP 门禁（fail-closed 扫描共享物）
+    source: "upstream: vault-sanitize-check"
+    corruption: "⑤ 外发时泄漏私有标识符（单向不可逆）"
+    statement: >
+      对共享仓做 fail-closed 扫描：私有实体名、本地绝对路径、断链必须为零；
+      发现即失败（退出码非 0），不提供「警告后继续」。
+    acceptance:
+      - 植入一个本地路径 → 退出码 1
+      - 植入一个断链 → 退出码 1
+    design: ["spec/04-interfaces.md::share-contract"]
+    tests: []
+    status: deferred
+    why_not: >
+      与 FR-14 同批。两者必须一起交付，否则「有分享没门禁」是不设防的外发通道。
+
+  - id: FR-16
+    title: 技能演进评估（轨迹 → 提案 → 门控）
+    source: "upstream: vault-analyze-trace, vault-wikiskill-eval"
+    corruption: "⑤ 经验沉不下来（同类错误反复犯）"
+    statement: >
+      聚类脱敏后的工具报错轨迹，产出 SKILL.md 改进候选，并用 holdout 做非对称
+      回滚评估：新技能在旧用例上退步即回滚。
+    acceptance:
+      - 候选技能在旧用例上退步时被拒绝
+      - 轨迹中的密钥/本地路径被脱敏
+    design: ["spec/04-interfaces.md::skill-evolution-contract"]
+    tests: []
+    status: deferred
+    why_not: >
+      依赖轨迹采集（hook）与技能宿主。本仓库没有 agent 宿主，先做这一层就是给
+      自己不存在的场景写代码。
+
+  # ---------- 运维 ----------
+  - id: FR-17
+    title: 生命周期 hook 管理（默认全关）
+    source: "upstream: vault-hooks, hooks.json"
+    corruption: "④ 自动化静默写坏用户机器"
+    statement: >
+      3 个 hook 的 status/enable/disable；默认全关；只读挂载（EROFS）下把用户级
+      配置写到独立命名空间而不写插件目录。
+    acceptance:
+      - 全新安装后 3 个 hook 的 enabled 均为 false
+      - 插件目录只读时 enable 不报错且生效
+    design: ["spec/04-interfaces.md::hooks-contract"]
+    tests: []
+    status: deferred
+    why_not: >
+      没有 agent 宿主就没有 hook 宿主。默认全关这条原则已在 spec 中冻结，等宿主出现。
+
+  - id: FR-18
+    title: OKF v0.2 → v0.3 迁移
+    source: "upstream: vault-lint --fix --migrate-v03"
+    corruption: "④ 版本漂移（老库读不动）"
+    statement: 确定性升级 index.md/log.md/子目录 index.md/裸 bundle-root 路径字段，使老库通过 v0.3 体检。
+    acceptance:
+      - 迁移幂等：二次执行无改动
+      - 迁移后 0 conformance error
+    design: ["spec/04-interfaces.md::migration-contract"]
+    tests: []
+    status: deferred
+    why_not: >
+      当前没有 v0.2 存量库。迁移是纯写操作，等有真实存量再写——先写就会用想象的
+      旧格式去改真文件。
+
+  # ---------- 非功能 ----------
+  - id: NFR-01
+    title: 本地优先，零外部请求
+    source: "upstream: 离线门禁 + 本地优先声明"
+    corruption: 无（隐私）
+    statement: 所有命令在无网络下工作；导出物不含任何 http(s) 引用；除显式 URL 输入外不发起连接。
+    acceptance:
+      - 导出 HTML 中 http(s):// 计数为 0
+      - 全部测试在无网络下通过
+    design: ["src/graph.rs::export_html", "spec/04-interfaces.md::offline"]
+    tests:
+      - tests/engine.rs::graph_export_is_self_contained
+    status: implemented
+
+  - id: NFR-02
+    title: 确定性与幂等
+    source: "upstream: 确定性 CLI 声明"
+    corruption: 无（可复现）
+    statement: 同一输入反复执行产生同一输出；init/ingest 不重复写；报告字段顺序稳定。
+    acceptance:
+      - init 二次执行 created 为空
+      - ingest 同 sha256 二次执行 written 为空
+    design: ["src/scaffold.rs::init_vault", "src/ingest.rs::ingest"]
+    tests:
+      - tests/engine.rs::scaffold_is_idempotent
+      - tests/engine.rs::ingest_caches_by_sha256
+    status: implemented
+
+  - id: NFR-03
+    title: 退出码与 JSON 契约
+    source: "upstream: STABILITY.md 0/1/2"
+    corruption: 无（可作 CI 门禁）
+    statement: 0=通过、1=有发现、2=用法/IO 错误；--json 输出可被 json.loads 解析且字段名稳定。
+    acceptance:
+      - 健康库 lint 退出 0、缺陷库退出 1、找不到 vault 退出 2
+      - lint --json 可解析
+    design: ["src/main.rs::main", "src/main.rs::parse_args"]
+    tests:
+      - tests/engine.rs::cli_lint_exit_codes
+      - tests/engine.rs::cli_missing_vault_is_exit_2
+      - tests/engine.rs::cli_json_report_is_parseable
+      - src/json.rs::roundtrip_report_shapes
+      - src/json.rs::escapes_control_and_unicode
+    status: implemented
+
+  - id: NFR-04
+    title: 输入安全
+    source: "upstream: 16 KiB 上限 + 禁 anchor/alias/tag + 路径包含检查"
+    corruption: 无（安全）
+    statement: >
+      frontmatter 超过 16 KiB 或含 anchor/alias/tag 一律拒绝（PyYAML 会展开 alias，
+      是 OOM 向量）；路径字段逃出 bundle 根判为 external；ingest 输出必须落在 raw/ 内。
+    acceptance:
+      - billion-laughs 载荷被拒（FrontmatterError）
+      - "../../../etc/passwd" 判为 external
+      - 非映射 frontmatter 被拒
+    design: ["src/yaml.rs::parse", "src/spec.rs::resolve_target_path"]
+    tests:
+      - src/yaml.rs::anchors_aliases_and_tags_rejected
+      - src/yaml.rs::oversize_rejected
+      - src/spec.rs::non_mapping_rejected
+      - src/spec.rs::path_resolution_kinds
+      - src/spec.rs::frontmatter_split_requires_closing_fence
+      - src/yaml.rs::values_containing_colons
+      - src/yaml.rs::scalars_and_nesting
+      - src/yaml.rs::block_sequence_of_maps
+      - src/yaml.rs::folded_and_literal_scalars
+      - src/yaml.rs::inline_collections
+      - src/yaml.rs::comments_ignored
+      - src/yaml.rs::empty_is_empty_map
+    status: implemented
+
+  - id: NFR-05
+    title: 符号链接根目录不导致静默失效
+    source: "实测：上游在 macOS 上 2 个测试红（research.md §6.4）"
+    corruption: "④ 静默失效（读成 0 篇笔记却报健康）"
+    statement: vault 根必须先 resolve（expanduser + resolve）再做包含检查；临时目录建的库必须能正常读取。
+    acceptance:
+      - 在 tempfile 目录（macOS 上经 /var 符号链接）建库，笔记数非 0
+    design: ["src/vault.rs::Vault", "src/vault.rs::find_vault_root"]
+    tests:
+      - tests/engine.rs::scaffold_lints_clean
+    status: implemented
+
+  - id: NFR-06
+    title: 只读挂载兼容（EROFS）
+    source: "upstream: install_plugin.py / vault_hooks.py 的 EROFS 处理"
+    corruption: 无（可安装性）
+    statement: 插件目录不可写时，用户级配置写入独立命名空间（kc-user-*），不写插件目录。
+    acceptance:
+      - 插件目录 chmod 555 时 enable 仍成功
+    design: ["spec/04-interfaces.md::hooks-contract"]
+    tests: []
+    status: deferred
+    why_not: 与 FR-17 同批（没有 hook 宿主）。写进本台账是为了让它被记着，而不是被遗忘。
+
+  - id: NFR-07
+    title: 可审计
+    source: "upstream: log.md §9 + generated/verified 时间戳"
+    corruption: "④ 不知道改过什么"
+    statement: log.md 无 frontmatter 且 ## YYYY-MM-DD 逆序；每次 ingest 在 raw/ 头部留 source+sha256。
+    acceptance:
+      - log.md 带 frontmatter → conformance error
+      - 非日期 H2 → conformance error
+      - 日期逆序被破坏 → 警告
+    design: ["src/lint.rs::check_log_headings", "src/ingest.rs::ingest"]
+    tests:
+      - tests/engine.rs::scaffold_lints_clean
+      - src/scaffold.rs::epoch_iso_roundtrip
+    status: implemented
+
+  - id: NFR-08
+    title: 跨实现对拍
+    source: "自定：合规声明不算证据"
+    corruption: 无（可信度）
+    statement: >
+      同一批 vault 上，本引擎与上游 vault-lint 的报告必须逐字段一致；未实现的信号
+      必须在 not_implemented 中登记，且「上游有我没有」的字段集合必须恰好等于该登记。
+    acceptance:
+      - 绿库与红库两个 fixture 逐字段一致（含消息文本）
+      - KN_UPSTREAM 存在时实跑上游引擎一致
+      - 未登记字段即失败
+    design: ["tests/parity.rs::comparable", "docs/parity.md"]
+    tests:
+      - tests/parity.rs::parity_green_vault
+      - tests/parity.rs::parity_broken_vault
+      - tests/parity.rs::not_implemented_is_declared_not_empty
+      - tests/parity.rs::live_parity_when_upstream_available
+    status: implemented

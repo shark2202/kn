@@ -1,0 +1,106 @@
+{
+  "success": true,
+  "vault_path": "<upstream>/tests/fixtures/broken-vault",
+  "bundle_root": ".",
+  "concepts_dir": "wiki",
+  "supported_okf_version": "0.3",
+  "bundle_okf_version": "0.3",
+  "total_markdown_files": 11,
+  "total_wiki_notes": 7,
+  "broken_links": [
+    {
+      "source": "wiki/concepts/Broken Link Note.md",
+      "target": "Nonexistent Note"
+    }
+  ],
+  "wanted_pages": [
+    {
+      "target": "Nonexistent Note",
+      "inbound_count": 1,
+      "sources": [
+        "wiki/concepts/Broken Link Note.md"
+      ]
+    }
+  ],
+  "table_invariant_violations": [
+    {
+      "file": "wiki/concepts/Table Pipe Violation.md",
+      "snippet": "[[Broken Link Note\\|alias text]]",
+      "fix": "[[Broken Link Note|alias text]]"
+    }
+  ],
+  "fixed_files": [],
+  "migrated_sources_files": [],
+  "migrated_v03_files": [],
+  "portable_links_files": [],
+  "orphan_notes": [
+    "wiki/concepts/Footnote Ghost.md",
+    "wiki/concepts/No Frontmatter Note.md",
+    "wiki/concepts/Stale Note.md",
+    "wiki/synthesis/Orphan Synthesis.md"
+  ],
+  "missing_from_index": [
+    "wiki/concepts/Broken Link Note.md",
+    "wiki/concepts/Footnote Ghost.md",
+    "wiki/concepts/No Frontmatter Note.md",
+    "wiki/concepts/Stale Note.md",
+    "wiki/concepts/Table Pipe Violation.md",
+    "wiki/synthesis/Orphan Synthesis.md"
+  ],
+  "missing_frontmatter": [
+    "wiki/concepts/No Frontmatter Note.md"
+  ],
+  "conformance_errors": [
+    {
+      "file": "wiki/concepts/Footnote Ghost.md",
+      "rule": "okf_v03",
+      "message": "Unresolved footnote citation(s) in body matching neither sources[].id nor [^id]: definitions: ghost"
+    },
+    {
+      "file": "wiki/concepts/No Frontmatter Note.md",
+      "rule": "okf_v03",
+      "message": "Missing YAML frontmatter block"
+    },
+    {
+      "file": "wiki/concepts/Stale Note.md",
+      "rule": "okf_v03",
+      "message": "Invalid RFC 3339 date/datetime in 'stale_after': 'next tuesday'"
+    }
+  ],
+  "legacy_sources_notes": [],
+  "dangling_footnotes": [
+    {
+      "file": "wiki/concepts/Footnote Ghost.md",
+      "label": "ghost"
+    }
+  ],
+  "stale_notes": [
+    {
+      "file": "wiki/concepts/Stale Note.md",
+      "stale_after": "next tuesday"
+    }
+  ],
+  "stale_verification_notes": [
+    "wiki/concepts/Stale Note.md"
+  ],
+  "stale_syntheses": [],
+  "unlinked_mentions": [],
+  "workspace_profile_warnings": [],
+  "trust_tier_counts": {
+    "unverified": 6,
+    "machine-confirmed": 0,
+    "human-reviewed": 1
+  },
+  "epistemic_edge_counts": {
+    "CORROBORATES": 0,
+    "COMPLEMENTS": 1,
+    "EXTENDS": 0,
+    "CONTRADICTS": 0,
+    "SUPERSEDES": 0
+  },
+  "is_healthy": false,
+  "strict": false,
+  "strict_drift": false,
+  "strict_passed": false,
+  "strict_drift_passed": false
+}

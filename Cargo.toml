@@ -1,0 +1,22 @@
+[package]
+name = "kn"
+version = "0.1.0"
+edition = "2021"
+description = "Local-first OKF v0.3 knowledge-vault engine: compile, lint, query, graph"
+license = "Apache-2.0"
+rust-version = "1.75"
+
+[[bin]]
+name = "kn"
+path = "src/main.rs"
+
+[lib]
+name = "kn"
+path = "src/lib.rs"
+
+[dependencies]
+sha2 = "0.10"
+regex = "1"
+
+[profile.release]
+opt-level = 3
