@@ -1,0 +1,19 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --locked
+      - run: cargo test --locked
+      # The chain gate: requirement -> design symbol -> test, plus "every test traces
+      # back to a requirement". Also runs inside `cargo test`; repeated here so a broken
+      # chain shows up as its own red step instead of hiding in the test log.
+      - run: cargo run --quiet --bin trace -- --check
