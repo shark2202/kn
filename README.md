@@ -109,9 +109,15 @@ kn/
 
 ## License / 归属
 
-本仓库代码、`spec/` 与 `docs/` 为独立实现与独立评估，Apache-2.0（见 `LICENSE`）。
+本仓库**按文件拆分两种许可**，因为两者的版权人不同：
 
-`tests/fixtures/starter-vault/` 与 `tests/golden/*.json` **来自**
-`GoogleCloudPlatform/knowledge-compiler`（Copyright 2026 Google LLC，Apache-2.0，
-commit `8d6e9e0`）：前者是其 `examples/starter-vault/` 的原样拷贝，后者是其
-`vault_lint.py --json` 的输出快照。逐项归属见 [`NOTICE`](NOTICE)。
+| 范围 | 许可 | 文件 |
+| :--- | :--- | :--- |
+| 为本项目编写的全部内容 | **MIT**（见 [`LICENSE`](LICENSE)） | `src/`、`tests/*.rs`、`spec/`、`docs/`、`Cargo.toml` |
+| 来自上游项目的材料 | **Apache-2.0**（见 [`LICENSE-APACHE`](LICENSE-APACHE)） | `tests/fixtures/starter-vault/`（34 个文件，原样拷贝）、`tests/golden/*.json`（其 `vault_lint.py --json` 的输出快照） |
+
+上游材料来自 `GoogleCloudPlatform/knowledge-compiler`（Copyright 2026 Google LLC，
+Apache-2.0，commit `8d6e9e0`）。**这 34 个文件的版权人是 Google LLC，本仓库无权把它们改成 MIT**，
+所以它们保持 Apache-2.0 并保留归属。逐项说明见 [`NOTICE`](NOTICE)。
+
+下游使用者：引擎本身按 MIT 使用；那 34 个 fixture 文件按 Apache-2.0 使用（需保留上面的归属）。

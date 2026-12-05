@@ -3,7 +3,7 @@ name = "kn"
 version = "0.1.0"
 edition = "2021"
 description = "Local-first OKF v0.3 knowledge-vault engine: compile, lint, query, graph"
-license = "Apache-2.0"
+license = "MIT"
 rust-version = "1.75"
 
 [[bin]]
