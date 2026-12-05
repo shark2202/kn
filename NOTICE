@@ -1,0 +1,24 @@
+kn — an independent OKF v0.3 knowledge-vault engine.
+
+This repository is licensed under the Apache License, Version 2.0 (see LICENSE).
+The code, the specification chain in spec/, and the analyses in docs/ are an
+independent implementation and assessment.
+
+It contains material derived from GoogleCloudPlatform/knowledge-compiler
+(Copyright 2026 Google LLC, Apache License 2.0,
+https://github.com/GoogleCloudPlatform/knowledge-compiler, commit 8d6e9e0):
+
+  tests/fixtures/starter-vault/   copied verbatim from that project's
+                                  examples/starter-vault/ (its clean-room
+                                  sample bundle)
+
+  tests/golden/upstream-lint.json,
+  tests/golden/upstream-lint-broken.json
+                                  `--json` output produced by that project's
+                                  scripts/vault_lint.py, frozen as the parity
+                                  baseline for tests/parity.rs
+
+No other file in this repository is derived from it: the engine in src/, the
+requirement ledger in spec/, and the research notes in docs/ were written for
+this project. `docs/research.md` is an independent technical assessment of the
+upstream project and does not speak for its authors.

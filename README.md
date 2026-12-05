@@ -107,6 +107,11 @@ kn/
 不检查：漂移合成、未链接提及、缩进式代码块内的链接。
 详见 [`docs/design.md`](docs/design.md) §7 与 [`docs/parity.md`](docs/parity.md) §5。
 
-## License
+## License / 归属
 
-本目录代码为独立实现，Apache-2.0。被调研的上游项目亦为 Apache-2.0；本文档中引用的模块名、字段名与行为描述属于事实性引用。
+本仓库代码、`spec/` 与 `docs/` 为独立实现与独立评估，Apache-2.0（见 `LICENSE`）。
+
+`tests/fixtures/starter-vault/` 与 `tests/golden/*.json` **来自**
+`GoogleCloudPlatform/knowledge-compiler`（Copyright 2026 Google LLC，Apache-2.0，
+commit `8d6e9e0`）：前者是其 `examples/starter-vault/` 的原样拷贝，后者是其
+`vault_lint.py --json` 的输出快照。逐项归属见 [`NOTICE`](NOTICE)。
