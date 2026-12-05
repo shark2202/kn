@@ -18,13 +18,10 @@ fn scratch(name: &str) -> PathBuf {
 }
 
 fn kn_bin() -> PathBuf {
-    // target/debug/kn next to the test binary's directory.
-    let mut path = std::env::current_exe().expect("current exe");
-    path.pop();
-    if path.ends_with("deps") {
-        path.pop();
-    }
-    path.join("kn")
+    // Cargo guarantees this path for integration tests. Deriving it from current_exe()
+    // only works when `target/debug/kn` already exists from an earlier build — which is
+    // exactly the kind of non-hermetic test that passes locally and fails on CI.
+    PathBuf::from(env!("CARGO_BIN_EXE_kn"))
 }
 
 #[test]

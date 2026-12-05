@@ -7,12 +7,8 @@ use std::path::PathBuf;
 use std::process::Command;
 
 fn trace_bin() -> PathBuf {
-    let mut path = std::env::current_exe().expect("current exe");
-    path.pop();
-    if path.ends_with("deps") {
-        path.pop();
-    }
-    path.join("trace")
+    // Provided by Cargo; deriving it from current_exe() is not hermetic.
+    PathBuf::from(env!("CARGO_BIN_EXE_trace"))
 }
 
 #[test]
