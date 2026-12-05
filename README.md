@@ -113,8 +113,8 @@ kn/
 
 | 范围 | 许可 | 文件 |
 | :--- | :--- | :--- |
-| 为本项目编写的全部内容 | **MIT**（见 [`LICENSE`](LICENSE)） | `src/`、`tests/*.rs`、`spec/`、`docs/`、`Cargo.toml` |
-| 来自上游项目的材料 | **Apache-2.0**（见 [`LICENSE-APACHE`](LICENSE-APACHE)） | `tests/fixtures/starter-vault/`（34 个文件，原样拷贝）、`tests/golden/*.json`（其 `vault_lint.py --json` 的输出快照） |
+| 为本项目编写的全部内容 | **MIT**（见 [`LICENSE`](LICENSE)） | `src/`、`tests/*.rs`、`tests/fixtures/broken-vault/`、`spec/`、`docs/`、`Cargo.toml` |
+| 来自上游项目的材料 | **Apache-2.0**（见 [`LICENSE-APACHE`](LICENSE-APACHE)） | `tests/fixtures/starter-vault/`（32 个文件，原样拷贝）、`tests/golden/*.json`（2 个文件，其 `vault_lint.py --json` 的输出快照） |
 
 上游材料来自 `GoogleCloudPlatform/knowledge-compiler`（Copyright 2026 Google LLC，
 Apache-2.0，commit `8d6e9e0`）。**这 34 个文件的版权人是 Google LLC，本仓库无权把它们改成 MIT**，
