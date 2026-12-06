@@ -227,12 +227,15 @@ requirements:
       - 相关查询首条命中目标笔记
       - 无关词返回空列表（退出码 1）
       - 仓库内不产生 .sqlite/索引文件
+      - 无空格文字（CJK）可被词内命中：`分区` 命中 `未分区的日批表`，单字 `分` 亦命中
     design: ["src/query.rs::search", "spec/04-interfaces.md::query-contract"]
     tests:
       - tests/engine.rs::query_ranks_and_excludes_absent_terms
       - tests/engine.rs::cli_query_exit_code_without_hits
       - src/query.rs::tokenizes_unicode_identifiers
       - src/query.rs::empty_query_returns_nothing
+      - src/query.rs::cjk_query_matches_inside_a_run
+      - src/query.rs::mixed_scripts_split_at_boundaries
     status: implemented
 
   - id: FR-11

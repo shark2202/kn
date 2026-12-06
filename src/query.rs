@@ -22,16 +22,66 @@ fn heading_re() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"(?m)^[ \t]{0,3}#{1,6}[ \t]+(.+?)[ \t]*$").expect("heading"))
 }
 
-fn word_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"[\p{L}\p{N}_]+").expect("word"))
+/// CJK and other scripts written without spaces: a regex run over `\p{L}+` would make
+/// a whole sentence one token, so `分区` could never match text containing `按天分区`.
+fn is_cjk(ch: char) -> bool {
+    matches!(
+        ch as u32,
+        0x3400..=0x4DBF      // CJK Extension A
+        | 0x4E00..=0x9FFF    // CJK Unified Ideographs
+        | 0xF900..=0xFAFF    // CJK Compatibility Ideographs
+        | 0x3040..=0x30FF    // Hiragana + Katakana
+        | 0xAC00..=0xD7AF    // Hangul syllables
+        | 0x20000..=0x2FA1F  // CJK Extension B and beyond
+    )
+}
+
+fn push_latin(buffer: &mut String, out: &mut Vec<String>) {
+    if !buffer.is_empty() {
+        out.push(buffer.to_lowercase());
+        buffer.clear();
+    }
+}
+
+/// A spaceless run yields unigrams **and** bigrams, so a one-character query still
+/// matches and a two-character query matches across the whole run. Indexing and
+/// querying use this same function, so both sides agree on what a token is.
+fn push_spaceless(buffer: &mut Vec<char>, out: &mut Vec<String>) {
+    if buffer.is_empty() {
+        return;
+    }
+    if buffer.len() == 1 {
+        out.push(buffer[0].to_string());
+    } else {
+        for ch in buffer.iter() {
+            out.push(ch.to_string());
+        }
+        for window in buffer.windows(2) {
+            out.push(window.iter().collect());
+        }
+    }
+    buffer.clear();
 }
 
 pub fn tokenize(text: &str) -> Vec<String> {
-    word_re()
-        .find_iter(text)
-        .map(|m| m.as_str().to_lowercase())
-        .collect()
+    let mut out: Vec<String> = Vec::new();
+    let mut latin = String::new();
+    let mut spaceless: Vec<char> = Vec::new();
+    for ch in text.chars() {
+        if is_cjk(ch) {
+            push_latin(&mut latin, &mut out);
+            spaceless.push(ch);
+        } else if ch.is_alphanumeric() || ch == '_' {
+            push_spaceless(&mut spaceless, &mut out);
+            latin.push(ch);
+        } else {
+            push_latin(&mut latin, &mut out);
+            push_spaceless(&mut spaceless, &mut out);
+        }
+    }
+    push_latin(&mut latin, &mut out);
+    push_spaceless(&mut spaceless, &mut out);
+    out
 }
 
 #[derive(Clone, Debug)]
@@ -242,11 +292,43 @@ mod tests {
 
     #[test]
     fn tokenizes_unicode_identifiers() {
-        assert_eq!(tokenize("BigQuery Partition_Pruning 中文"), vec![
-            "bigquery".to_string(),
-            "partition_pruning".to_string(),
-            "中文".to_string()
-        ]);
+        // Latin/digit runs stay whole; a 2-character CJK run yields unigrams + bigram.
+        assert_eq!(
+            tokenize("BigQuery Partition_Pruning 中文"),
+            vec![
+                "bigquery".to_string(),
+                "partition_pruning".to_string(),
+                "中".to_string(),
+                "文".to_string(),
+                "中文".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn cjk_query_matches_inside_a_run() {
+        // The whole point: `分区` must be findable inside `未分区的日批表`.
+        let tokens = tokenize("我们放弃未分区的日批表");
+        assert!(tokens.contains(&"分区".to_string()), "bigram missing: {tokens:?}");
+        assert!(tokens.contains(&"分".to_string()), "single-char query would miss");
+        // Single-character queries work because unigrams are indexed too.
+        assert!(tokenize("分").contains(&"分".to_string()));
+    }
+
+    #[test]
+    fn mixed_scripts_split_at_boundaries() {
+        assert_eq!(
+            tokenize("用 BigQuery 做分区"),
+            vec![
+                "用".to_string(),
+                "bigquery".to_string(),
+                "做".to_string(),
+                "分".to_string(),
+                "区".to_string(),
+                "做分".to_string(),
+                "分区".to_string(),
+            ]
+        );
     }
 
     #[test]

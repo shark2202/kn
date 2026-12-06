@@ -2,7 +2,7 @@
 
 对等基线：`GoogleCloudPlatform/knowledge-compiler` v1.3.2 @ `8d6e9e0` · 规范：OKF v0.3
 
-需求 26 条（已实现 15 · 已设计未实现 1 · 显式推迟 10）· 测试 64 个（已追溯 63）· 设计引用 45 条 · 测试引用 68 条
+需求 26 条（已实现 15 · 已设计未实现 1 · 显式推迟 10）· 测试 66 个（已追溯 65）· 设计引用 45 条 · 测试引用 70 条
 
 ## 已实现（15）
 
@@ -14,7 +14,7 @@
 | **FR-06** | 信任分层由时间戳门控 | upstream: OKF v0.3 §5.3 derive_trust_tier | `src/spec.rs::derive_trust_tier`<br>`src/spec.rs::derive_trust_tier` | 5 个 |
 | **FR-07** | 过期判定 fail-closed | upstream: OKF v0.3 §5.5 / §11.2 is_stale | `src/spec.rs::is_stale`<br>`src/spec.rs::is_stale` | 3 个 |
 | **FR-08** | 五类认识论边可计数 | upstream: OKF v0.3 §4.1 x-kc-* + epistemic_edge_counts | `src/lint.rs::run_lint`<br>`src/lint.rs::run_lint`<br>`src/lint.rs::run_lint` | 3 个 |
-| **FR-10** | 多字段 BM25 检索（零索引文件） | upstream: vault-query | `src/query.rs::search`<br>`src/query.rs::search` | 4 个 |
+| **FR-10** | 多字段 BM25 检索（零索引文件） | upstream: vault-query | `src/query.rs::search`<br>`src/query.rs::search` | 6 个 |
 | **FR-12** | 单文件交互式图导出 | upstream: vault-graph --export | `src/graph.rs::export_html`<br>`src/graph.rs::export_html` | 1 个 |
 | **NFR-01** | 本地优先，零外部请求 | upstream: 离线门禁 + 本地优先声明 | `src/graph.rs::export_html`<br>`src/graph.rs::export_html` | 1 个 |
 | **NFR-02** | 确定性与幂等 | upstream: 确定性 CLI 声明 | `src/scaffold.rs::init_vault`<br>`src/scaffold.rs::init_vault` | 2 个 |
