@@ -188,7 +188,7 @@ requirements:
       从 frontmatter 的 x-kc-{corroborates,complements,extends,contradicts,supersedes}
       （以及无前缀遗留键）抽取边并按类型计数；同一笔记内 (类型, 目标) 去重。
     acceptance:
-      - 健康库计数为 8/39/8/1/1（与上游逐字段一致）
+      - 健康库（green-vault）计数为 COMPLEMENTS=1、其余四类为 0
       - 同一目标重复声明只计一次
     design: ["src/lint.rs::run_lint", "src/vault.rs::epistemic_edge_type", "src/vault.rs::outbound_links"]
     tests:
@@ -476,16 +476,16 @@ requirements:
     source: "自定：合规声明不算证据"
     corruption: 无（可信度）
     statement: >
-      同一批 vault 上，本引擎与上游 vault-lint 的报告必须逐字段一致；未实现的信号
-      必须在 not_implemented 中登记，且「上游有我没有」的字段集合必须恰好等于该登记。
+      同一批 vault 上，本引擎与上游 vault-lint 的报告必须逐字段一致（含消息文本）；未实现的信号
+      必须在 not_implemented 中登记。「上游有我没有」的字段集合必须恰好等于该登记，且这些字段
+      不得被本引擎输出。需要 KN_UPSTREAM 指向一份上游 clone 才能复跑——移除上游派生的快照后，
+      对拍不再离线可复现（见 docs/parity.md §状态变更）。
     acceptance:
-      - 绿库与红库两个 fixture 逐字段一致（含消息文本）
-      - KN_UPSTREAM 存在时实跑上游引擎一致
-      - 未登记字段即失败
+      - KN_UPSTREAM 存在时，对 init 现造的库、green-vault、broken-vault 三者逐字段一致（含消息文本）
+      - 「上游有、本引擎无」的字段集合与 not_implemented 恰好相等（两个方向都断言）
+      - 无 KN_UPSTREAM 时：not_implemented 非空，且这些字段确实未被本引擎输出
     design: ["tests/parity.rs::comparable", "docs/parity.md"]
     tests:
-      - tests/parity.rs::parity_green_vault
-      - tests/parity.rs::parity_broken_vault
-      - tests/parity.rs::not_implemented_is_declared_not_empty
       - tests/parity.rs::live_parity_when_upstream_available
+      - tests/parity.rs::declared_not_implemented_fields_are_never_emitted
     status: implemented

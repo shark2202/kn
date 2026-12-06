@@ -98,7 +98,11 @@ x-kc-corroborates / complements / extends / contradicts / supersedes
 
 ## 5. 我独立复现的数字
 
-我没有采信 README 的表格，而是直接跑它的 linter 取 JSON（`vault-lint --json`），并用我自己的独立实现再跑一遍对拍：
+我没有采信 README 的表格，而是直接跑它的 linter 取 JSON（`vault-lint --json`），并用我自己的独立实现再跑一遍对拍。
+
+> 下表是 2026-12 在其 commit `8d6e9e0` 上的实测记录。**本仓库不再分发上游的样例库与报告快照**
+> （它们 Apache-2.0，本仓库已改为纯 MIT），所以这些数字无法从本仓库复跑——需要自行 clone 上游，
+> 见 `docs/parity.md` §3。
 
 | 指标 | 上游 linter | 我的实现（`kn`） |
 | :--- | ---: | ---: |
@@ -141,7 +145,7 @@ CI 大概率只在 Linux 跑（`/var` 不是 symlink），所以这是**平台�
 
 ### 6.5 README 的数字靠人工维护
 
-"21-note / 434 links / 10 Mermaid 图 / 33 张 GFM 表格"这类统计写在 README 正文里，仓库里没看到生成它们的脚本或门禁。实测 435 处链接、21 篇笔记——大体可信，但这种数字会随时间漂移，且**漂移时不会有任何东西变红**。（我的 `kn` 里同样的数字由对拍测试钉住。）
+"21-note / 434 links / 10 Mermaid 图 / 33 张 GFM 表格"这类统计写在 README 正文里，仓库里没看到生成它们的脚本或门禁。实测 435 处链接、21 篇笔记——大体可信，但这种数字会随时间漂移，且**漂移时不会有任何东西变红**。（我早期用对拍快照钉住这类数字，后来为了纯 MIT 移除了快照——现在只剩 live 对拍，需要 upstream clone。）
 
 ## 7. 结论：抄什么、不抄什么
 

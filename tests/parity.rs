@@ -1,17 +1,25 @@
-//! Parity: this engine's lint verdict against upstream `vault-lint --json`.
+//! Parity against upstream `vault-lint --json`.
 //!
-//! Two independent checks:
-//!   1. Golden — always runs. Compares against `tests/golden/*.json`, frozen from a real
-//!      run of GoogleCloudPlatform/knowledge-compiler @ 8d6e9e0.
-//!   2. Live — runs only when `KN_UPSTREAM` points at a clone, then executes that linter
-//!      and diffs the fresh report. This catches a golden file that drifted from the
-//!      engine it claims to describe.
+//! This check used to compare against committed snapshots of upstream reports. Those
+//! snapshots were outputs of the upstream tool and are gone with the upstream-derived
+//! fixtures (this repository is MIT; the fixtures were Apache-2.0 and could not be
+//! relicensed). What remains is:
+//!
+//!   * a hermetic guard that the `not_implemented` declaration cannot lie about this
+//!     engine's own report, and
+//!   * a live comparison that re-runs the upstream linter when `KN_UPSTREAM` points at a
+//!     clone, on vaults authored here plus one this engine scaffolds at test time.
+//!
+//! Consequence, stated plainly: **without an upstream clone there is no parity evidence
+//! at all** — the guarantee moved from "anyone can reproduce it offline" to "reproduce it
+//! with a clone". `docs/parity.md` records the historical result and how to re-run it.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use kn::json::{self, J};
-use kn::lint::run_lint;
+use kn::lint::{run_lint, NOT_IMPLEMENTED};
+use kn::scaffold::init_vault;
 
 const NOT_COMPARABLE: [&str; 4] = ["vault_path", "strict", "engine", "not_implemented"];
 
@@ -19,13 +27,11 @@ fn manifest_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn golden(name: &str) -> J {
-    let path = manifest_dir().join("tests/golden").join(name);
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {path:?}: {e}"));
-    json::parse(&text).unwrap_or_else(|e| panic!("parse {path:?}: {e}"))
+fn fixture(name: &str) -> PathBuf {
+    manifest_dir().join("tests/fixtures").join(name)
 }
 
-/// Numbers compare by value: the golden snapshot stores `Int`, the report stores `UInt`.
+/// Numbers compare by value: upstream writes `Int`, this report writes `UInt`.
 fn json_eq(left: &J, right: &J) -> bool {
     match (left, right) {
         (J::Int(a), J::Int(b)) => a == b,
@@ -49,14 +55,13 @@ fn json_eq(left: &J, right: &J) -> bool {
     }
 }
 
-/// Drop the runner-specific fields and every signal this engine declares unimplemented.
+/// Drop runner-specific fields and every signal this engine declares unimplemented.
 fn comparable(report: &J) -> J {
-    let declared = kn::lint::NOT_IMPLEMENTED;
     match report {
         J::Obj(pairs) => J::Obj(
             pairs
                 .iter()
-                .filter(|(key, _)| !NOT_COMPARABLE.contains(key) && !declared.contains(key))
+                .filter(|(key, _)| !NOT_COMPARABLE.contains(key) && !NOT_IMPLEMENTED.contains(key))
                 .map(|(key, value)| (*key, value.clone()))
                 .collect(),
         ),
@@ -64,29 +69,101 @@ fn comparable(report: &J) -> J {
     }
 }
 
-fn assert_parity(fixture: &str, golden_name: &str) {
-    let vault = manifest_dir().join("tests/fixtures").join(fixture);
-    let report = run_lint(&vault, false).expect("lint");
-    let mine = report.to_json();
-    let theirs = golden(golden_name);
+#[test]
+fn declared_not_implemented_fields_are_never_emitted() {
+    // A declaration that is not enforced can rot into a lie: either the engine starts
+    // emitting a field it still calls unimplemented, or the list goes empty and stops
+    // meaning "these checks are missing".
+    assert!(
+        !NOT_IMPLEMENTED.is_empty(),
+        "an empty not_implemented list would claim full coverage"
+    );
+    for vault in ["broken-vault", "green-vault"] {
+        let report = run_lint(&fixture(vault), false).expect("lint");
+        let emitted = report.to_json();
+        for key in NOT_IMPLEMENTED {
+            assert!(
+                emitted.get(key).is_none(),
+                "{vault}: '{key}' is declared unimplemented but the report emits it"
+            );
+        }
+    }
+}
 
+/// Three states, deliberately distinguished:
+///   KN_UPSTREAM unset        -> the check did not run (skip, and say so);
+///   KN_UPSTREAM set, broken  -> **fail**: that is a misconfiguration, not an absence;
+///   KN_UPSTREAM set, resolves-> run.
+///
+/// Treating a broken path as "skip" is how a parity suite goes green while proving nothing.
+fn upstream_script() -> Option<PathBuf> {
+    let upstream = match std::env::var("KN_UPSTREAM") {
+        Ok(value) => value,
+        Err(_) => {
+            eprintln!(
+                "skip: KN_UPSTREAM unset — no parity evidence produced by this run \
+                 (see docs/parity.md §3)"
+            );
+            return None;
+        }
+    };
+    let script = Path::new(&upstream).join("scripts/vault_lint.py");
+    assert!(
+        script.is_file(),
+        "KN_UPSTREAM is set to {upstream:?} but {script:?} does not exist; \
+         refusing to report a green parity run that measured nothing"
+    );
+    Some(script)
+}
+
+fn run_upstream(script: &Path, vault: &Path) -> J {
+    let output = Command::new("python3")
+        .arg(script)
+        .arg(vault)
+        .arg("--json")
+        .output()
+        .expect("run upstream linter");
+    let text = String::from_utf8_lossy(&output.stdout).to_string();
+    json::parse(&text).unwrap_or_else(|e| panic!("upstream JSON: {e}\n{text}"))
+}
+
+fn assert_parity(script: &Path, label: &str, vault: &Path) {
+    let mine = run_lint(vault, false).expect("lint").to_json();
+    let theirs = run_upstream(script, vault);
+
+    // 1. The declaration must equal what upstream reports minus what this engine emits.
+    let upstream_only: Vec<&str> = match &theirs {
+        J::Obj(pairs) => pairs
+            .iter()
+            .map(|(key, _)| *key)
+            .filter(|key| mine.get(key).is_none())
+            .collect(),
+        _ => Vec::new(),
+    };
+    for key in &upstream_only {
+        assert!(
+            NOT_IMPLEMENTED.contains(key),
+            "{label}: upstream reports '{key}', this engine neither emits nor declares it"
+        );
+    }
+    for key in NOT_IMPLEMENTED {
+        assert!(
+            upstream_only.contains(&key),
+            "{label}: '{key}' is declared unimplemented but upstream does not report it"
+        );
+    }
+
+    // 2. Every implemented field must match, including message text.
     let mine = comparable(&mine);
     let theirs = comparable(&theirs);
-
     let (J::Obj(mine_pairs), J::Obj(theirs_pairs)) = (&mine, &theirs) else {
-        panic!("reports are objects");
+        panic!("{label}: reports are objects");
     };
-    let mine_keys: Vec<&str> = {
-        let mut keys: Vec<&str> = mine_pairs.iter().map(|(k, _)| *k).collect();
-        keys.sort_unstable();
-        keys
-    };
-    let theirs_keys: Vec<&str> = {
-        let mut keys: Vec<&str> = theirs_pairs.iter().map(|(k, _)| *k).collect();
-        keys.sort_unstable();
-        keys
-    };
-    assert_eq!(mine_keys, theirs_keys, "{fixture}: report shape drifted");
+    let mut mine_keys: Vec<&str> = mine_pairs.iter().map(|(k, _)| *k).collect();
+    let mut theirs_keys: Vec<&str> = theirs_pairs.iter().map(|(k, _)| *k).collect();
+    mine_keys.sort_unstable();
+    theirs_keys.sort_unstable();
+    assert_eq!(mine_keys, theirs_keys, "{label}: report shape drifted");
 
     for (key, expected) in theirs_pairs {
         let actual = mine_pairs
@@ -96,7 +173,7 @@ fn assert_parity(fixture: &str, golden_name: &str) {
             .expect("key present");
         assert!(
             json_eq(actual, expected),
-            "{fixture}: field {key:?} differs from upstream\n  mine: {}\n  up:   {}",
+            "{label}: field {key:?} differs from upstream\n  mine: {}\n  up:   {}",
             actual.render(),
             expected.render()
         );
@@ -104,79 +181,18 @@ fn assert_parity(fixture: &str, golden_name: &str) {
 }
 
 #[test]
-fn parity_green_vault() {
-    assert_parity("starter-vault", "upstream-lint.json");
-}
-
-#[test]
-fn parity_broken_vault() {
-    assert_parity("broken-vault", "upstream-lint-broken.json");
-}
-
-#[test]
-fn not_implemented_is_declared_not_empty() {
-    let vault = manifest_dir().join("tests/fixtures/starter-vault");
-    let report = run_lint(&vault, false).expect("lint");
-    let mine = report.to_json();
-    let theirs = golden("upstream-lint.json");
-
-    let declared: Vec<&str> = kn::lint::NOT_IMPLEMENTED.to_vec();
-
-    // Every field upstream reports must be either implemented here or in the declaration.
-    let mut missing: Vec<&str> = Vec::new();
-    if let J::Obj(pairs) = &theirs {
-        for (key, _) in pairs {
-            let present = mine.get(key).is_some();
-            if !present && !declared.contains(key) {
-                missing.push(key);
-            }
-        }
-    }
-    assert!(
-        missing.is_empty(),
-        "upstream reports fields this engine neither emits nor declares: {missing:?}"
-    );
-
-    // And the declaration must not claim a field is missing when it is in fact emitted.
-    for key in &declared {
-        assert!(
-            mine.get(key).is_none(),
-            "declared as not implemented but emitted anyway: {key}"
-        );
-    }
-}
-
-#[test]
 fn live_parity_when_upstream_available() {
-    let Ok(upstream) = std::env::var("KN_UPSTREAM") else {
-        eprintln!("skipped: KN_UPSTREAM not set (point it at a knowledge-compiler clone)");
+    let Some(script) = upstream_script() else {
         return;
     };
-    let script = Path::new(&upstream).join("scripts/vault_lint.py");
-    if !script.is_file() {
-        eprintln!("skipped: {script:?} not found");
-        return;
-    }
-    for (fixture, _) in [
-        ("starter-vault", "upstream-lint.json"),
-        ("broken-vault", "upstream-lint-broken.json"),
-    ] {
-        let vault = manifest_dir().join("tests/fixtures").join(fixture);
-        let output = Command::new("python3")
-            .arg(&script)
-            .arg(&vault)
-            .arg("--json")
-            .output()
-            .expect("run upstream linter");
-        let text = String::from_utf8_lossy(&output.stdout).to_string();
-        let theirs = json::parse(&text).unwrap_or_else(|e| panic!("upstream JSON: {e}\n{text}"));
 
-        let report = run_lint(&vault, false).expect("lint");
-        let mine = comparable(&report.to_json());
-        let theirs = comparable(&theirs);
-        assert!(
-            json_eq(&mine, &theirs),
-            "{fixture}: live report differs from upstream"
-        );
-    }
+    // A vault this engine scaffolds, at test time: no committed snapshot involved.
+    let scaffolded = std::env::temp_dir().join(format!("kn-parity-scaffold-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&scaffolded);
+    init_vault(&scaffolded, Some("Scaffolded Vault")).expect("init");
+    assert_parity(&script, "scaffolded-vault", &scaffolded);
+    let _ = std::fs::remove_dir_all(&scaffolded);
+
+    assert_parity(&script, "green-vault", &fixture("green-vault"));
+    assert_parity(&script, "broken-vault", &fixture("broken-vault"));
 }

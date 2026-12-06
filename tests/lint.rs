@@ -13,23 +13,24 @@ fn fixture(name: &str) -> PathBuf {
 
 #[test]
 fn green_vault_is_healthy() {
-    let report = run_lint(&fixture("starter-vault"), false).expect("lint");
-    assert!(report.is_healthy, "starter vault should be healthy");
+    let report = run_lint(&fixture("green-vault"), false).expect("lint");
+    assert!(report.is_healthy, "green vault should be healthy");
     assert!(report.strict_passed);
 }
 
 #[test]
 fn green_vault_counts() {
-    let report = run_lint(&fixture("starter-vault"), false).expect("lint");
-    assert_eq!(report.total_markdown_files, 32);
-    assert_eq!(report.total_wiki_notes, 21);
+    let report = run_lint(&fixture("green-vault"), false).expect("lint");
+    assert_eq!(report.total_markdown_files, 8);
+    assert_eq!(report.total_wiki_notes, 3);
 }
 
 #[test]
 fn green_vault_trust_tiers() {
-    let report = run_lint(&fixture("starter-vault"), false).expect("lint");
+    // One note is human-verified after generated.at; two are not verified at all.
+    let report = run_lint(&fixture("green-vault"), false).expect("lint");
     let expected: BTreeMap<&str, usize> =
-        [("unverified", 20), ("machine-confirmed", 1), ("human-reviewed", 0)]
+        [("unverified", 2), ("machine-confirmed", 0), ("human-reviewed", 1)]
             .into_iter()
             .collect();
     assert_eq!(report.trust_tier_counts, expected);
@@ -37,13 +38,14 @@ fn green_vault_trust_tiers() {
 
 #[test]
 fn green_vault_epistemic_edges() {
-    let report = run_lint(&fixture("starter-vault"), false).expect("lint");
+    // `superseded_by` creates a graph link but is not one of the five typed edge keys.
+    let report = run_lint(&fixture("green-vault"), false).expect("lint");
     let expected: BTreeMap<&str, usize> = [
-        ("CORROBORATES", 8),
-        ("COMPLEMENTS", 39),
-        ("EXTENDS", 8),
-        ("CONTRADICTS", 1),
-        ("SUPERSEDES", 1),
+        ("CORROBORATES", 0),
+        ("COMPLEMENTS", 1),
+        ("EXTENDS", 0),
+        ("CONTRADICTS", 0),
+        ("SUPERSEDES", 0),
     ]
     .into_iter()
     .collect();

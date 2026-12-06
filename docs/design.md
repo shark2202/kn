@@ -76,8 +76,12 @@ src/bin/trace.rs 需求-设计链门禁
 **D2 — 对拍要覆盖"红"，不能只覆盖"绿"。**
 一个在健康库上给出 `is_healthy: true` 的引擎，可能只是因为它什么都没检查。所以 `tests/fixtures/broken-vault/` 逐条植入 8 类缺陷 + 1 篇健康对照，两边都必须报出**同样的文件、同样的类、同样的消息文本**。绿库只能证明"不误报"，红库才证明"能报"。
 
-**D3 — golden 与 live 两层对拍分开。**
-`tests/golden/*.json` 是上游 linter 的实跑快照（commit `8d6e9e0`），保证离线可跑；`KN_UPSTREAM=<clone>` 时再实跑上游引擎比对。只有 golden 会僵化（它可能跟不上上游），只有 live 会不可再现（没装 clone 就跳过）。两者都在 `tests/test_parity.py`，各自独立断言。
+**D3 — 对拍曾经是两层的，现在是单层的（并且这是有代价的）。**
+最初的做法是双保险：`tests/golden/*.json` 是上游 linter 的实跑快照（保证离线可跑），`KN_UPSTREAM=<clone>` 时再实跑上游引擎（保证快照没僵化）。
+后来为了把仓库改成纯 MIT，两类**上游派生**文件被移除：快照本身、以及上游的样例库 fixture（它们是 Apache-2.0，本仓库无权改成 MIT）。
+代价是明确的：**对拍从「任何人离线可复现」降级为「需要上游 clone」**。现在剩下的是
+`declared_not_implemented_fields_are_never_emitted`（hereditary 的自我一致性检查，不需要上游）+ `live_parity_when_upstream_available`（需要上游，逐字段比对三方库）。
+这条决策记录在这里而不是悄悄改掉测试，是因为「CI 绿」不再等于「与上游一致」——那是读者最容易搞错的一点。
 
 **D4 — 根目录先 `resolve()`。**
 `Vault.__init__` 第一行 `Path(root).expanduser().resolve()`。不这么做，在 macOS 上（`/var` → `/private/var`）用 `tempfile` 建库时，`relative_to` 校验会全部失败，`notes` 静默读成空字典——engine 报"0 篇笔记、健康"，一切看起来正常。这是我在开发中真实踩到并靠 `tempfile` 测试抓到的第一个 bug，也是上游测试套件在 macOS 上的两个红（`docs/research.md` §6.4）。

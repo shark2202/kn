@@ -9,7 +9,7 @@
 | [`spec/`](spec/README.md) | **需求-设计链**（26 条需求 ↔ 设计符号 ↔ 测试，机检） |
 | [`docs/research.md`](docs/research.md) | 上游调研：仓库解剖、设计内核、我实测到的弱点 |
 | [`docs/design.md`](docs/design.md) | 实现设计：模块、契约、决策记录、已知边界 |
-| [`docs/parity.md`](docs/parity.md) | 与上游 `vault-lint` 的对拍实测 |
+| [`docs/parity.md`](docs/parity.md) | 与上游 `vault-lint` 的对拍：历史实测 + 现在怎么复跑 |
 
 ## 它是什么
 
@@ -48,20 +48,28 @@ target/release/kn query "partition pruning" --vault ~/KnowledgeVault
 target/release/kn graph --vault ~/KnowledgeVault --out graph.html   # 单文件、零外部请求
 ```
 
-在一个自带的 21 篇笔记的样例库上：
+仓库自带两个小库（都是本仓库编写的，MIT）：`tests/fixtures/green-vault`（健康）与
+`tests/fixtures/broken-vault`（每类缺陷各一处）。
 
 ```
-$ kn lint --vault tests/fixtures/starter-vault
-healthy · 32 md files · 21 wiki notes · okf 0.3
+$ kn lint --vault tests/fixtures/green-vault
+healthy · 8 md files · 3 wiki notes · okf 0.3
 
-trust tiers: unverified=20, machine-confirmed=1, human-reviewed=0
-epistemic edges: CORROBORATES=8, COMPLEMENTS=39, EXTENDS=8, CONTRADICTS=1, SUPERSEDES=1
-not checked by this engine: legacy_sources_notes, stale_syntheses, ...
+trust tiers: human-reviewed=1, machine-confirmed=0, unverified=2
+epistemic edges: COMPLEMENTS=1, CONTRADICTS=0, CORROBORATES=0, EXTENDS=0, SUPERSEDES=0
 
-$ kn query "bigquery partition pruning" --vault tests/fixtures/starter-vault --limit 3
- 16.823  BigQuery Partition Pruning Check
-  8.566  Partition Filter Enforcement Guardrail
-  6.433  BigQuery Partitioning and Clustering
+$ kn query "partition pruning" --vault tests/fixtures/green-vault --limit 2
+  6.481  Partition Pruning
+         wiki/concepts/Partition Pruning.md
+         Filtering on the partitioning column lets the engine skip partitions it cannot match.[^brief]
+  1.637  BigQuery
+         wiki/entities/BigQuery.md
+
+$ kn lint --vault tests/fixtures/broken-vault --strict; echo "exit=$?"
+FINDINGS · 11 md files · 7 wiki notes · okf 0.3
+... covered: broken links, table pipes, missing frontmatter, schema, dangling footnotes,
+    stale, stale verifications, orphans, index coverage
+exit=1
 ```
 
 ## 退出码（契约）
@@ -77,7 +85,7 @@ $ kn query "bigquery partition pruning" --vault tests/fixtures/starter-vault --l
 ```bash
 cargo test                          # 33 lib + 11 engine + 15 lint + 4 parity + 1 traceability
 KN_UPSTREAM=/path/to/knowledge-compiler cargo test --test parity -- --nocapture
-                                    # 实跑上游引擎对拍（不设环境变量则该用例跳过）
+                                    # 实跑上游引擎对拍（不设则跳过：无 clone 即无对拍证据）
 ```
 
 五组测试的分工：
@@ -87,7 +95,7 @@ KN_UPSTREAM=/path/to/knowledge-compiler cargo test --test parity -- --nocapture
 | `src/**` 内的 `#[cfg(test)]` | 语义单元：YAML 子集、信任分层、过期、路径解析、JSON 读写 |
 | `tests/lint.rs` | 红库逐类缺陷必报（绿库只证明不误报，红库才证明能报） |
 | `tests/engine.rs` | 端到端 + 退出码契约（0/1/2） |
-| `tests/parity.rs` | 与上游 `vault-lint --json` 逐字段一致（golden 离线 + live 在线） |
+| `tests/parity.rs` | `not_implemented` 的自我一致性（离线）+ 与上游逐字段一致（需 clone） |
 | `tests/traceability.rs` | 需求 → 设计 → 测试的链没有断 |
 
 ## 目录
@@ -96,7 +104,7 @@ KN_UPSTREAM=/path/to/knowledge-compiler cargo test --test parity -- --nocapture
 kn/
 ├── src/            引擎 9 个模块（yaml/spec/vault/lint/query/ingest/scaffold/graph/json）
 │   └── bin/trace.rs   需求-设计链门禁
-├── tests/          Rust 测试 + 两个 fixture（绿库/红库）+ 上游报告快照
+├── tests/          Rust 测试 + 两个 fixture（green-vault / broken-vault）
 ├── spec/           需求-设计链（唯一的需求事实源）
 └── docs/           调研 / 设计 / 对拍
 ```
@@ -107,17 +115,11 @@ kn/
 不检查：漂移合成、未链接提及、缩进式代码块内的链接。
 详见 [`docs/design.md`](docs/design.md) §7 与 [`docs/parity.md`](docs/parity.md) §5。
 
-## License / 归属
+## License
 
-本仓库**按文件拆分两种许可**，因为两者的版权人不同：
+**MIT**（见 [`LICENSE`](LICENSE)）。仓库内全部内容均为本项目编写：源码、测试、`spec/`、`docs/`，
+以及两个 fixture（`tests/fixtures/green-vault`、`tests/fixtures/broken-vault`）。
 
-| 范围 | 许可 | 文件 |
-| :--- | :--- | :--- |
-| 为本项目编写的全部内容 | **MIT**（见 [`LICENSE`](LICENSE)） | `src/`、`tests/*.rs`、`tests/fixtures/broken-vault/`、`spec/`、`docs/`、`Cargo.toml` |
-| 来自上游项目的材料 | **Apache-2.0**（见 [`LICENSE-APACHE`](LICENSE-APACHE)） | `tests/fixtures/starter-vault/`（32 个文件，原样拷贝）、`tests/golden/*.json`（2 个文件，其 `vault_lint.py --json` 的输出快照） |
-
-上游材料来自 `GoogleCloudPlatform/knowledge-compiler`（Copyright 2026 Google LLC，
-Apache-2.0，commit `8d6e9e0`）。**这 34 个文件的版权人是 Google LLC，本仓库无权把它们改成 MIT**，
-所以它们保持 Apache-2.0 并保留归属。逐项说明见 [`NOTICE`](NOTICE)。
-
-下游使用者：引擎本身按 MIT 使用；那 34 个 fixture 文件按 Apache-2.0 使用（需保留上面的归属）。
+先前版本曾包含来自 `GoogleCloudPlatform/knowledge-compiler`（Apache-2.0，Google LLC）的样例库与
+报告快照，因本仓库不持有其版权、无法将其改为 MIT，**已全部移除**；代价是对拍不再离线可复现
+（需要 `KN_UPSTREAM` 指向一份上游 clone），详见 [`docs/parity.md`](docs/parity.md) 的状态变更说明。

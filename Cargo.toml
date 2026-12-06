@@ -5,6 +5,8 @@ edition = "2021"
 description = "Local-first OKF v0.3 knowledge-vault engine: compile, lint, query, graph"
 license = "MIT"
 rust-version = "1.75"
+# `cargo run -- lint` must not be ambiguous now that there are two binaries.
+default-run = "kn"
 
 [[bin]]
 name = "kn"

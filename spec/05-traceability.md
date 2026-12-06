@@ -2,7 +2,7 @@
 
 对等基线：`GoogleCloudPlatform/knowledge-compiler` v1.3.2 @ `8d6e9e0` · 规范：OKF v0.3
 
-需求 26 条（已实现 15 · 已设计未实现 1 · 显式推迟 10）· 测试 64 个（已追溯 63）· 设计引用 45 条 · 测试引用 68 条
+需求 26 条（已实现 15 · 已设计未实现 1 · 显式推迟 10）· 测试 62 个（已追溯 61）· 设计引用 45 条 · 测试引用 66 条
 
 ## 已实现（15）
 
@@ -22,7 +22,7 @@
 | **NFR-04** | 输入安全 | upstream: 16 KiB 上限 + 禁 anchor/alias/tag + 路径包含检查 | `src/yaml.rs::parse`<br>`src/yaml.rs::parse` | 12 个 |
 | **NFR-05** | 符号链接根目录不导致静默失效 | 实测：上游在 macOS 上 2 个测试红（research.md §6.4） | `src/vault.rs::Vault`<br>`src/vault.rs::Vault` | 1 个 |
 | **NFR-07** | 可审计 | upstream: log.md §9 + generated/verified 时间戳 | `src/lint.rs::check_log_headings`<br>`src/lint.rs::check_log_headings` | 2 个 |
-| **NFR-08** | 跨实现对拍 | 自定：合规声明不算证据 | `tests/parity.rs::comparable`<br>`tests/parity.rs::comparable` | 4 个 |
+| **NFR-08** | 跨实现对拍 | 自定：合规声明不算证据 | `tests/parity.rs::comparable`<br>`tests/parity.rs::comparable` | 2 个 |
 
 ## 已设计未实现（1）
 
