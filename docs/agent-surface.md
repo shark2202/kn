@@ -4,7 +4,7 @@
 > `kn-mcp`（8 个工具）与 `kn skill list/get/read`（5 个内嵌 skill）在 v0.2.0 落地，
 > 分别由 **FR-19** 与 **FR-20** 约束，逐条验收见 `spec/04-interfaces.md` §13 与 `spec/05-traceability.md`。
 >
-> 跨工具设计见 `onto` 仓库的 `10-agent-surface.md`；本文只写 `kn` 的差异、落地边界与验收判据。
+> 本文只描述 `kn` 自己的三个出口（MCP / CLI / skill）与它们的验收判据。`kn` 是单一产物：不依赖其它仓库或服务，跨工具编排由宿主负责（NFR-09）。
 
 ---
 
@@ -28,7 +28,7 @@
 2. **Skill 只读分发**：工具只返回内容与元数据，不写盘、不安装、不执行。
 3. **存储由 agent 决定**：放上下文、写自己的目录、存记忆、按 hash 缓存，都是 agent 的选择。
 
-这三条与 `onto/10` 一致；`kn` 的差异在工具面与现有契约。
+这三条是 `kn` 自己的约束，与具体宿主无关。
 
 ---
 
@@ -197,23 +197,18 @@ SK-10 与 §四 的 MCP 工具 → **FR-19**（`tests/mcp.rs`）。SK-04/05/09 �
 | 执行 skill 内代码 | skill 是说明书，不是插件 |
 | 远程 skill registry | 离线约束 |
 | 把 `kn` 变成生成器 | 编译是判断型；引擎只提供判据 |
-| 替代 `onto` 的结构化建模 | `kn` 管 Markdown 知识资产，`onto` 管类型图 |
+| 形式化建模（类型/关系/约束/推理） | `kn` 的资产是 Markdown + frontmatter；类型系统与推理不在范围内 |
 
 ---
 
-## 十、与 `onto` 的关系
+## 十、单一产物边界
 
-| 层 | `kn` | `onto` |
+`kn` 不依赖其它仓库、服务或第二个产品：
+
+| 项 | 约束 | 判据 |
 | :--- | :--- | :--- |
-| L1/L2 | `raw/` 证据 + `wiki/` 知识资产 | `Evidence` 对象可承接 |
-| L3 | 不做形式化 | 类型、关系、约束、断言 |
-| 健康 | `lint` 六组信号 | `validate` / `lint` / 约束 |
-| Agent 面 | CLI +（计划）MCP + skill | CLI + MCP 12 工具 +（计划）skill |
+| 运行时 | 只读自己的树与用户指定的 vault；不改 `$HOME`、不连网络 | `tests/self_contained.rs` |
+| 文档 | 读者不需要先读另一个仓库就能上手；不出现"详见其它仓库"的指引 | 同上（扫描本仓库文档） |
+| 协作 | 谁调用谁、怎么编排，是调用方的事；本仓库不提供桥，也不承诺版本对齐 | 同上 |
 
-目前两边**没有自动桥**：
-
-- `kn` 的 `sources[].id` + `raw/` SHA-256 与 `onto` 的 `Evidence(source_id, locator, excerpt_hash)` 尚未对齐；
-- `kn` 的 `verified` 时间与 `onto` 的断言状态尚未映射；
-- `kn` 的 `x-kc-contradicts` 与 `onto` 的 `ONTO-LINT-004` 尚未映射。
-
-跨工具设计见 `onto` 仓库的 `09-静态与过程本体建模.md`（Q-08）与 `10-agent-surface.md`。
+跨产品对齐如果要存在，它属于**调用方**的仓库，不属于这里。

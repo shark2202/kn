@@ -37,7 +37,7 @@
 - **MCP**：`kn-mcp`（stdio）+ `kn mcp` 代理；工具面 `kn_lint` / `kn_query` / `kn_graph` / `kn_ingest` / `kn_init`。
 - **Skill**：`kn skill list/get/read` 与 MCP `skill_list/get/read`；只读分发，agent 自己决定存哪。
 
-详见 [`docs/agent-surface.md`](docs/agent-surface.md)；跨工具设计见 `onto` 仓库的 `10-agent-surface.md`。
+详见 [`docs/agent-surface.md`](docs/agent-surface.md)。
 
 **边界**：`kn` 不假设 agent 宿主、不自动安装 skill、不写 agent 目录；MCP 走 stdio，不违反离线约束。
 
@@ -155,16 +155,19 @@ kn/
 
 ## 已知边界
 
-不实现：会话蒸馏、就地修正（`--fix`）、团队分享、Office/PDF 抽取、常驻服务、3D 渲染；MCP 与 skill 分发尚未实现（设计见 [`docs/agent-surface.md`](docs/agent-surface.md)）。
+不实现：会话蒸馏、就地修正（`--fix`）、团队分享、Office/PDF 抽取、常驻服务、3D 渲染、形式化建模（OWL/SHACL/推理）。
 不检查：漂移合成、未链接提及、缩进式代码块内的链接。
 详见 [`docs/design.md`](docs/design.md) §7 与 [`docs/parity.md`](docs/parity.md) §5。
 
-## 与 onto / ERKE 的关系
+## 单一产物（NFR-09）
 
-- `kn`：L1/L2 证据与 Markdown 知识资产；健康门禁。
-- `onto`：L3 结构化本体；类型/约束/证据/版本/导出。
-- 两者目前**没有自动桥**：`kn` 的 `sources[].id` + `raw/` SHA-256 与 `onto` 的 `Evidence(source_id, locator, excerpt_hash)` 尚未对齐；跨工具设计见 `onto` 仓库的 `09`（Q-08）与 `10`。
-- ERKE 是方法：`kn` 负责证据与知识资产，`onto` 负责形式化模型，编排与治理由外部 orchestrator + 人审承担。
+`kn` 是一个**自足**的产物：一个仓库、两个二进制（`kn`、`kn-mcp`）、零外部服务。
+
+- **运行时不读本仓库以外的东西**：不改 `$HOME`、不读其他项目的目录、不连网络（MCP 走 stdio）。
+- **文档不依赖其他产品的文档**：本仓库的契约、设计、验收判据都在本仓库里；读者不需要先读另一个仓库才能上手。
+- 与其他工具协作（谁调用谁、怎么编排）是**调用方的事**，不在本仓库的契约内——本仓库不为它提供桥、也不承诺版本对齐。
+
+这条不是洁癖：跨仓引用会漂移，而漂移时没有任何判据会变红。它由 `tests/self_contained.rs` 钉住。
 
 ## License
 

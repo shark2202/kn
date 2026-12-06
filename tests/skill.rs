@@ -203,7 +203,7 @@ fn list_filters_narrow_by_tool_and_tag() {
         kn::json::parse(&all).unwrap().as_arr().map(Vec::len),
         Some(5)
     );
-    let other = stdout(&run(&["skill", "list", "--json", "--tool", "onto"]));
+    let other = stdout(&run(&["skill", "list", "--json", "--tool", "other"]));
     assert_eq!(kn::json::parse(&other).unwrap().as_arr().map(Vec::len), Some(0));
     let tagged = stdout(&run(&["skill", "list", "--json", "--tag", "体检"]));
     assert_eq!(kn::json::parse(&tagged).unwrap().as_arr().map(Vec::len), Some(1));

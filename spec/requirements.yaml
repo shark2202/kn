@@ -561,3 +561,22 @@ requirements:
       - src/skill.rs::list_is_deterministic_and_has_no_timestamps
       - src/skill.rs::unknown_skill_and_file_use_stable_codes
     status: implemented
+  - id: NFR-09
+    title: 单一产物：运行与文档都不依赖其他仓库
+    source: "自定（用户要求：每个产品自身是单一产物，不做合并）"
+    corruption: 无（可信度与可维护性）
+    statement: >
+      `kn` 是自足产物：一个仓库、两个二进制、零外部服务。运行时只读自己的树与调用方点名的
+      vault（不改 `$HOME`、不读其他项目目录、不连网络）；发布的文档（README + docs/ +
+      spec/）不出现其他产品名，也不出现"见某仓库某文件"式指引；Cargo 无仓库外路径依赖、
+      无 git 源。跨工具编排属于调用方，不在本仓库契约内。
+    acceptance:
+      - 在空 `$HOME` 沙箱下 init / lint / skill list / skill get 均成功，且 $HOME 无新增文件
+      - 本仓库文档不含其他产品名，也不含跨仓库文件指引
+      - Cargo.toml 无 `..` 路径依赖；Cargo.lock 无 git 源
+    design: ["tests/self_contained.rs::does_not_read_outside_its_own_tree", "README.md", "docs/agent-surface.md"]
+    tests:
+      - tests/self_contained.rs::docs_do_not_defer_to_another_repository
+      - tests/self_contained.rs::does_not_read_outside_its_own_tree
+      - tests/self_contained.rs::no_sibling_project_is_required_to_build_or_test
+    status: implemented

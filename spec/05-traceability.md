@@ -2,9 +2,9 @@
 
 对等基线：`GoogleCloudPlatform/knowledge-compiler` v1.3.2 @ `8d6e9e0` · 规范：OKF v0.3
 
-需求 28 条（已实现 17 · 已设计未实现 1 · 显式推迟 10）· 测试 89 个（已追溯 88）· 设计引用 56 条 · 测试引用 93 条
+需求 29 条（已实现 18 · 已设计未实现 1 · 显式推迟 10）· 测试 92 个（已追溯 91）· 设计引用 59 条 · 测试引用 96 条
 
-## 已实现（17）
+## 已实现（18）
 
 | 需求 | 标题 | 来源 | 设计 | 测试 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -25,6 +25,7 @@
 | **NFR-08** | 跨实现对拍 | 自定：合规声明不算证据 | `tests/parity.rs::comparable`<br>`tests/parity.rs::comparable` | 2 个 |
 | **FR-19** | MCP 面（stdio JSON-RPC，8 个工具，与 CLI 同源） | docs/agent-surface.md §4（本仓库设计，非上游） | `src/mcp.rs::serve`<br>`src/mcp.rs::serve`<br>`src/mcp.rs::serve`<br>`src/mcp.rs::serve`<br>`src/mcp.rs::serve`<br>`src/mcp.rs::serve` | 5 个 |
 | **FR-20** | skill 只读分发（内嵌、确定、不写盘） | docs/agent-surface.md §3.2、§5（本仓库设计，非上游） | `src/skill.rs::list`<br>`src/skill.rs::list`<br>`src/skill.rs::list`<br>`src/skill.rs::list`<br>`src/skill.rs::list` | 18 个 |
+| **NFR-09** | 单一产物：运行与文档都不依赖其他仓库 | 自定（用户要求：每个产品自身是单一产物，不做合并） | `tests/self_contained.rs::does_not_read_outside_its_own_tree`<br>`tests/self_contained.rs::does_not_read_outside_its_own_tree`<br>`tests/self_contained.rs::does_not_read_outside_its_own_tree` | 3 个 |
 
 ## 已设计未实现（1）
 
