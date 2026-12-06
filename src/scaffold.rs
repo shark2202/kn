@@ -67,7 +67,7 @@ status: stable
 tags:
   - vault/teleology
 generated:
-  by: "kn/0.1.0"
+  by: "__BY__"
   at: "__NOW__"
 ---
 
@@ -156,7 +156,7 @@ pub fn init_vault(target: &Path, title: Option<&str>) -> std::io::Result<Scaffol
                 ROOT_INDEX.replace("__TITLE__", &vault_title),
             ),
             ("log.md".to_string(), LOG.replace("__TODAY__", &today)),
-            ("purpose.md".to_string(), PURPOSE.replace("__NOW__", &now)),
+            ("purpose.md".to_string(), PURPOSE.replace("__NOW__", &now).replace("__BY__", &format!("kn/{}", env!("CARGO_PKG_VERSION")))),
             ("wiki/index.md".to_string(), WIKI_INDEX.to_string()),
         ];
         for sub in SUBDIRS {

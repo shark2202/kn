@@ -10,7 +10,7 @@
 | [`docs/research.md`](docs/research.md) | 上游调研：仓库解剖、设计内核、我实测到的弱点 |
 | [`docs/design.md`](docs/design.md) | 实现设计：模块、契约、决策记录、已知边界 |
 | [`docs/parity.md`](docs/parity.md) | 与上游 `vault-lint` 的对拍：历史实测 + 现在怎么复跑 |
-| [`docs/agent-surface.md`](docs/agent-surface.md) | 面向 agent 的 MCP / CLI / Skill 设计（当前 CLI 已实现；MCP 与 skill 为计划） |
+| [`docs/agent-surface.md`](docs/agent-surface.md) | 面向 agent 的 MCP / CLI / skill 设计（v0.2.0 已全部落地，见 FR-19 / FR-20） |
 
 ## 它是什么
 
@@ -47,8 +47,8 @@
 
 ```bash
 cd kn
-cargo build --release            # 产物 target/release/kn
-cargo test                       # 64 个测试
+cargo build --release            # 产物 target/release/{kn,kn-mcp}
+cargo test                       # 89 个测试
 cargo run --bin trace -- --check # 需求-设计链门禁
 
 # 1) 建库（幂等，已存在的文件不动）
@@ -89,6 +89,30 @@ FINDINGS · 11 md files · 7 wiki notes · okf 0.3
 exit=1
 ```
 
+## 接入面：MCP 与 skill
+
+**MCP**（`kn-mcp`，stdio JSON-RPC 2.0，不开端口）：
+
+```bash
+kn mcp                        # 代理到 kn-mcp（KN_MCP_BIN → 同目录 → PATH）
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' | kn-mcp
+```
+
+8 个工具：`kn_lint` `kn_query` `kn_graph` `kn_ingest` `kn_init` `skill_list` `skill_get` `skill_read`。
+**同源**：同一操作经 CLI 与 MCP 返回逐字节相同的 JSON（两边调用同一个函数，测试钉住）。
+写工具在 `--root` 下受限，越界以 `KN-SEC-001` 拒绝。
+
+**skill**（5 个，编译期嵌入二进制，全程中文，只读分发、不写盘、不安装、不执行）：
+
+```bash
+kn skill list                 # kn-ingest / kn-lint / kn-query / kn-compile-wiki / kn-graph
+kn skill get kn-compile-wiki  # SKILL.md 正文（C1–C6 编译契约）
+kn skill read kn-lint references/signals.md
+```
+
+诊断码：`KN-SKILL-001`（未知 skill）/ `002`（未知文件）/ `003`（requires 不满足），均退出 `2`。
+skill 调用**零写入**，内容里的脚本块原样返回、不执行。
+
 ## 退出码（契约）
 
 | 码 | 含义 |
@@ -100,7 +124,7 @@ exit=1
 ## 测试
 
 ```bash
-cargo test                          # 33 lib + 11 engine + 15 lint + 4 parity + 1 traceability
+cargo test                          # 89 个：lib 42 + engine 13 + lint 15 + mcp 8 + skill 8 + parity 2 + traceability 1
 KN_UPSTREAM=/path/to/knowledge-compiler cargo test --test parity -- --nocapture
                                     # 实跑上游引擎对拍（不设则跳过：无 clone 即无对拍证据）
 ```
@@ -113,14 +137,17 @@ KN_UPSTREAM=/path/to/knowledge-compiler cargo test --test parity -- --nocapture
 | `tests/lint.rs` | 红库逐类缺陷必报（绿库只证明不误报，红库才证明能报） |
 | `tests/engine.rs` | 端到端 + 退出码契约（0/1/2） |
 | `tests/parity.rs` | `not_implemented` 的自我一致性（离线）+ 与上游逐字段一致（需 clone） |
+| `tests/mcp.rs` | MCP 协议形状、CLI/MCP 同源、写工具 confinement |
+| `tests/skill.rs` | skill 只读、确定、断网可用、稳定诊断码 |
 | `tests/traceability.rs` | 需求 → 设计 → 测试的链没有断 |
 
 ## 目录
 
 ```
 kn/
-├── src/            引擎 9 个模块（yaml/spec/vault/lint/query/ingest/scaffold/graph/json）
-│   └── bin/trace.rs   需求-设计链门禁
+├── src/            引擎 12 个模块（yaml/spec/vault/lint/query/ingest/scaffold/graph/json/hash/skill/mcp）
+│   └── bin/        kn-mcp（stdio MCP 服务）· trace（需求-设计链门禁）
+├── skills/         5 个内嵌 skill（中文）：ingest / lint / query / compile-wiki / graph
 ├── tests/          Rust 测试 + 两个 fixture（green-vault / broken-vault）
 ├── spec/           需求-设计链（唯一的需求事实源）
 └── docs/           调研 / 设计 / 对拍 / agent 接口

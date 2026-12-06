@@ -4,10 +4,10 @@
 //! deliberately out of scope — export them to Markdown/text first (`spec/02-requirements.md`
 //! FR-02).
 
-use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::hash::sha256_hex;
 use crate::json::J;
 
 pub const SUPPORTED_SUFFIXES: [&str; 5] = [".md", ".markdown", ".txt", ".html", ".htm"];
@@ -340,13 +340,6 @@ fn save_cache(vault: &Path, cache: &std::collections::BTreeMap<String, String>) 
     let _ = fs::write(vault.join(CACHE_NAME), rendered);
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(bytes);
-    let digest = hasher.finalize();
-    digest.iter().map(|b| format!("{b:02x}")).collect()
-}
-
 fn collect_paths(source: &Path) -> Vec<PathBuf> {
     if source.is_file() {
         return vec![source.to_path_buf()];
@@ -516,14 +509,6 @@ mod tests {
         assert!(text.contains("one <two>"));
         assert!(!text.contains("evil"));
         assert!(!text.contains("x{}"));
-    }
-
-    #[test]
-    fn sha256_matches_known_vector() {
-        assert_eq!(
-            sha256_hex(b"abc"),
-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-        );
     }
 
     #[test]

@@ -5,11 +5,14 @@
 //! are specified as contracts in `spec/` and executed by an agent.
 
 pub mod graph;
+pub mod hash;
 pub mod ingest;
 pub mod json;
 pub mod lint;
+pub mod mcp;
 pub mod query;
 pub mod scaffold;
+pub mod skill;
 pub mod spec;
 pub mod vault;
 pub mod yaml;

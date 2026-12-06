@@ -4,6 +4,7 @@ use regex::Regex;
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
+use crate::json::J;
 use crate::vault::Vault;
 
 pub const BM25_K1: f64 = 1.5;
@@ -183,6 +184,22 @@ fn excerpt(note: &crate::vault::Note, query_terms: &HashSet<String>) -> String {
     } else {
         best
     }
+}
+
+/// The single JSON shape for hits; CLI and MCP both use this so they cannot diverge.
+pub fn hits_to_json(hits: &[Hit]) -> J {
+    J::Arr(
+        hits.iter()
+            .map(|hit| {
+                J::obj(vec![
+                    ("path", J::s(hit.path.clone())),
+                    ("title", J::s(hit.title.clone())),
+                    ("score", J::Num(hit.score)),
+                    ("excerpt", J::s(hit.excerpt.clone())),
+                ])
+            })
+            .collect(),
+    )
 }
 
 /// Rank vault notes against `query` with weighted Okapi BM25.

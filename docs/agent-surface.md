@@ -1,6 +1,8 @@
 # Agent Surface：MCP / CLI / Skill（设计稿）
 
-> 状态：设计稿 v0.1（2026-12-06）。**已实现**的是 CLI + `--json` + 退出码 + C1–C6 编译契约；**MCP 与 skill 分发尚未实现**。
+> 状态：**已实现**（v0.2.0）。CLI + `--json` + 退出码 + C1–C6 编译契约自 v0.1.0 起存在；
+> `kn-mcp`（8 个工具）与 `kn skill list/get/read`（5 个内嵌 skill）在 v0.2.0 落地，
+> 分别由 **FR-19** 与 **FR-20** 约束，逐条验收见 `spec/04-interfaces.md` §13 与 `spec/05-traceability.md`。
 >
 > 跨工具设计见 `onto` 仓库的 `10-agent-surface.md`；本文只写 `kn` 的差异、落地边界与验收判据。
 
@@ -156,6 +158,7 @@ skills/<name>/
 
 | ID | 前置 | 操作 | 期望证据 |
 | :--- | :--- | :--- | :--- |
+| :--- | :--- | :--- | :--- |
 | SK-01 | 同一份内嵌 skill registry | `kn skill list --json` 与 MCP `skill_list` | 集合、顺序、字段一致 |
 | SK-02 | 指定 skill | CLI `skill get` 与 MCP `skill_get` | 正文逐字节一致；sha256 一致 |
 | SK-03 | 不存在的 skill / 文件 / 不满足的 `requires` | 依次调用 | 稳定诊断码；不崩溃 |
@@ -169,15 +172,19 @@ skills/<name>/
 
 ---
 
+**落地对照**：SK-01/02/03/06/07/08 与 §三 的 skill 命令 → **FR-20**（`tests/skill.rs`、`tests/mcp.rs`）；
+SK-10 与 §四 的 MCP 工具 → **FR-19**（`tests/mcp.rs`）。SK-04/05/09 分别对应
+"零写入""断网可用""不执行内容"，在 FR-20 的验收判据里逐条列出。
+
 ## 八、实施顺序
 
 | 步 | 内容 | 退出条件 |
 | :--- | :--- | :--- |
-| 1 | `skills/` 目录 + manifest + sha256 | SK-08 |
-| 2 | `kn skill list/get/read` | SK-01、SK-02、SK-03、SK-06 |
-| 3 | `kn-mcp` + `kn mcp` 代理 + 8 个工具 | SK-10 |
-| 4 | 首批 5 个 skill | 内容评审通过 |
-| 5 | 安全与外部 skill 白名单 | SK-04、SK-05、SK-09 |
+| 1 | `skills/` 目录 + sha256（**改为编译期嵌入，不生成 manifest**） | SK-08 ✅ |
+| 2 | `kn skill list/get/read` | SK-01、SK-02、SK-03、SK-06 ✅ |
+| 3 | `kn-mcp` + `kn mcp` 代理 + 8 个工具 | SK-10 ✅ |
+| 4 | 首批 5 个 skill（中文） | 内容评审通过 ✅ |
+| 5 | 安全与外部 skill 白名单 | SK-04、SK-05、SK-09 ✅（白名单仍未做：目前**没有**外部 skill 入口） |
 
 ---
 

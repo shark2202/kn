@@ -9,7 +9,8 @@ use kn::graph::export_html;
 use kn::ingest::ingest;
 use kn::json::J;
 use kn::lint::run_lint;
-use kn::query::search;
+use kn::query::{hits_to_json, search};
+use kn::skill;
 use kn::scaffold::init_vault;
 use kn::vault::{find_vault_root, Vault};
 
@@ -28,6 +29,10 @@ COMMANDS:
     query <text> [--vault <V>] [--limit N] [--json]
                                             rank notes with multi-field BM25
     graph [--vault <V>] [--out <F>]        export a standalone interactive graph
+    skill list [--tool <T>] [--tag <X>] [--json]
+    skill get <name>[@version] [--json]    read the embedded SKILL.md (read-only)
+    skill read <name> <path> [--json]      read one embedded reference file
+    mcp [--root <dir>]                     start kn-mcp (stdio); requires both binaries
 
 EXIT CODES:
     0  success / healthy
@@ -53,7 +58,15 @@ fn parse_args(raw: Vec<String>) -> Result<Args, String> {
     let mut positional: Vec<String> = Vec::new();
     let mut flags = std::collections::HashMap::new();
     let mut bools = std::collections::HashSet::new();
-    let value_flags = ["--vault", "--vault-path", "--limit", "--out", "--title"];
+    let value_flags = [
+        "--vault",
+        "--vault-path",
+        "--limit",
+        "--out",
+        "--title",
+        "--tool",
+        "--tag",
+    ];
     while let Some(arg) = iter.next() {
         if let Some(name) = arg.strip_prefix("--") {
             let (key, inline) = match name.split_once('=') {
@@ -133,12 +146,17 @@ fn main() -> ExitCode {
         print!("{HELP}");
         return ExitCode::SUCCESS;
     }
+    if raw[0] == "mcp" {
+        // Pass everything through verbatim: the proxy must not interpret the server's flags.
+        return cmd_mcp(&raw[1..]);
+    }
     let args = match parse_args(raw) {
         Ok(args) => args,
         Err(message) => return fail_usage(&message),
     };
     match args.command.as_str() {
         "init" => cmd_init(&args),
+        "skill" => cmd_skill(&args),
         "ingest" => cmd_ingest(&args),
         "lint" => cmd_lint(&args),
         "query" => cmd_query(&args),
@@ -329,19 +347,7 @@ fn cmd_query(args: &Args) -> ExitCode {
     let limit: usize = args.flag("--limit").and_then(|v| v.parse().ok()).unwrap_or(10);
     let hits = search(&vault, text, limit);
     if args.bool("--json") {
-        let payload = J::Arr(
-            hits.iter()
-                .map(|hit| {
-                    J::obj(vec![
-                        ("path", J::s(hit.path.clone())),
-                        ("title", J::s(hit.title.clone())),
-                        ("score", J::Num(hit.score)),
-                        ("excerpt", J::s(hit.excerpt.clone())),
-                    ])
-                })
-                .collect(),
-        );
-        println!("{}", payload.render());
+        println!("{}", hits_to_json(&hits).render());
         return if hits.is_empty() {
             ExitCode::from(1)
         } else {
@@ -378,5 +384,139 @@ fn cmd_graph(args: &Args) -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(error) => fail_usage(&format!("cannot export graph: {error}")),
+    }
+}
+
+fn split_version(name: &str) -> (String, Option<String>) {
+    match name.split_once('@') {
+        Some((base, version)) if !version.is_empty() => {
+            (base.to_string(), Some(version.to_string()))
+        }
+        _ => (name.to_string(), None),
+    }
+}
+
+fn cmd_skill(args: &Args) -> ExitCode {
+    let Some(sub) = args.positional.first().map(String::as_str) else {
+        return fail_usage("skill requires a subcommand: list | get | read");
+    };
+    let as_json = args.bool("--json");
+    let binary_version = env!("CARGO_PKG_VERSION");
+    match sub {
+        "list" => {
+            let entries = skill::list(args.flag("--tool"), args.flag("--tag"));
+            if as_json {
+                println!("{}", J::Arr(entries).render());
+            } else if entries.is_empty() {
+                println!("no skills match");
+            } else {
+                for entry in &entries {
+                    let name = entry.get("name").and_then(J::as_str).unwrap_or("");
+                    let version = entry.get("version").and_then(J::as_str).unwrap_or("");
+                    let description = entry.get("description").and_then(J::as_str).unwrap_or("");
+                    println!("{name} {version}");
+                    println!("  {description}");
+                    if let Some(J::Arr(references)) = entry.get("references") {
+                        if !references.is_empty() {
+                            let paths: Vec<&str> =
+                                references.iter().filter_map(J::as_str).collect();
+                            println!("  references: {}", paths.join(", "));
+                        }
+                    }
+                }
+            }
+            ExitCode::SUCCESS
+        }
+        "get" => {
+            let Some(raw_name) = args.positional.get(1) else {
+                return fail_usage("skill get requires a skill name");
+            };
+            let (name, requested) = split_version(raw_name);
+            match skill::get(&name, requested.as_deref().unwrap_or(binary_version)) {
+                Ok(payload) => {
+                    if as_json {
+                        println!("{}", payload.render());
+                    } else {
+                        print!("{}", payload.get("content").and_then(J::as_str).unwrap_or(""));
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(message) => {
+                    eprintln!("error: {message}");
+                    ExitCode::from(2)
+                }
+            }
+        }
+        "read" => {
+            let (Some(raw_name), Some(path)) = (args.positional.get(1), args.positional.get(2))
+            else {
+                return fail_usage("skill read requires <name> <path>");
+            };
+            let (name, requested) = split_version(raw_name);
+            match skill::read(&name, path, requested.as_deref().unwrap_or(binary_version)) {
+                Ok(payload) => {
+                    if as_json {
+                        println!("{}", payload.render());
+                    } else {
+                        print!("{}", payload.get("content").and_then(J::as_str).unwrap_or(""));
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(message) => {
+                    eprintln!("error: {message}");
+                    ExitCode::from(2)
+                }
+            }
+        }
+        other => fail_usage(&format!("unknown skill subcommand '{other}'")),
+    }
+}
+
+/// Locate `kn-mcp`: explicit env, then next to this binary, then PATH.
+///
+/// A missing server is an error, not a silent "no tools": a host that silently gets an
+/// empty tool list cannot tell a broken install from an engine without tools.
+fn find_mcp_binary() -> Option<PathBuf> {
+    if let Ok(explicit) = std::env::var("KN_MCP_BIN") {
+        let path = PathBuf::from(explicit);
+        return if path.is_file() { Some(path) } else { None };
+    }
+    if let Ok(current) = std::env::current_exe() {
+        if let Some(dir) = current.parent() {
+            let sibling = dir.join("kn-mcp");
+            if sibling.is_file() {
+                return Some(sibling);
+            }
+        }
+    }
+    for dir in std::env::var("PATH").unwrap_or_default().split(':') {
+        if dir.is_empty() {
+            continue;
+        }
+        let candidate = PathBuf::from(dir).join("kn-mcp");
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+fn cmd_mcp(passthrough: &[String]) -> ExitCode {
+    let Some(binary) = find_mcp_binary() else {
+        eprintln!(
+            "error: KN-MCP-001: kn-mcp not found. Looked at $KN_MCP_BIN, next to {}, and PATH. \
+             Install both binaries: cargo install --path . --bins",
+            std::env::current_exe()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|_| "kn".to_string())
+        );
+        return ExitCode::from(2);
+    };
+    match std::process::Command::new(&binary).args(passthrough).status() {
+        Ok(status) => ExitCode::from(status.code().unwrap_or(1) as u8),
+        Err(error) => {
+            eprintln!("error: KN-MCP-002: cannot run {}: {error}", binary.display());
+            ExitCode::from(2)
+        }
     }
 }

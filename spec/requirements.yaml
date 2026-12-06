@@ -69,7 +69,7 @@ requirements:
       - tests/engine.rs::ingest_rejects_unsupported_types
       - tests/engine.rs::ingest_does_not_break_lint
       - src/ingest.rs::html_extraction_skips_scripts
-      - src/ingest.rs::sha256_matches_known_vector
+      - src/hash.rs::matches_the_known_vector
       - src/ingest.rs::safe_name_strips_path_separators
     status: implemented
 
@@ -494,4 +494,70 @@ requirements:
     tests:
       - tests/parity.rs::live_parity_when_upstream_available
       - tests/parity.rs::declared_not_implemented_fields_are_never_emitted
+    status: implemented
+  # ---------- 接入面（agent surface） ----------
+  - id: FR-19
+    title: MCP 面（stdio JSON-RPC，8 个工具，与 CLI 同源）
+    source: "docs/agent-surface.md §4（本仓库设计，非上游）"
+    corruption: 无（agent 接入方式）
+    statement: >
+      `kn-mcp` 通过 stdin/stdout 讲换行分隔的 JSON-RPC 2.0（无端口、无常驻），暴露
+      kn_lint / kn_query / kn_graph / kn_ingest / kn_init / skill_list / skill_get /
+      skill_read 八个工具；工具结果与 CLI 的 `--json` 逐字节同源；写工具在
+      `--root` 下受限，越界以 KN-SEC-001 拒绝；`kn mcp` 按 KN_MCP_BIN → 同目录 → PATH
+      查找代理，缺失即退出 2（KN-MCP-001），不静默降级为「无工具」。
+    acceptance:
+      - initialize 返回 protocolVersion 与 serverInfo；tools/list 返回 8 个带 inputSchema 的工具
+      - 通知（无 id）不产生任何响应
+      - 未知方法/未知工具返回 JSON-RPC 错误；工具内失败返回 isError + 稳定诊断码
+      - 同一操作经 CLI 与 MCP 得到逐字节相同的 JSON（lint 与 query 各验一次）
+      - 写工具越出 --root 被拒（KN-SEC-001），且未在外部落盘
+      - 缺 kn-mcp 时 `kn mcp` 退出 2 并给出 KN-MCP-001
+    design: ["src/mcp.rs::serve", "src/mcp.rs::dispatch", "src/mcp.rs::tools", "src/main.rs::cmd_mcp", "docs/agent-surface.md", "spec/04-interfaces.md"]
+    tests:
+      - tests/mcp.rs::initialize_and_tools_list
+      - tests/mcp.rs::unknown_method_and_unknown_tool_are_rpc_errors
+      - tests/mcp.rs::lint_and_query_match_cli
+      - tests/mcp.rs::write_tools_are_confined_to_root
+      - tests/mcp.rs::kn_mcp_proxy_works_and_fails_loudly
+    status: implemented
+
+  - id: FR-20
+    title: skill 只读分发（内嵌、确定、不写盘）
+    source: "docs/agent-surface.md §3.2、§5（本仓库设计，非上游）"
+    corruption: 无（说明书交付）
+    statement: >
+      五个 skill 在编译期嵌入二进制（include_str!，无 manifest 文件可漂移），通过
+      `kn skill list|get|read` 与 MCP 的 skill_* 只读分发：list 只给元数据，get 给
+      SKILL.md 正文 + 文件索引 + sha256，read 给单个参考文件。工具不写盘、不安装、
+      不执行内容；失败用退出码 2 + KN-SKILL-001/002/003 稳定码；输出确定（无时间戳、
+      无绝对路径）。
+    acceptance:
+      - list 返回 5 个 skill 的 name/description/version/tool/triggers/tags/references/sha256
+      - get 的正文与内嵌文件逐字节一致；sha256 只覆盖正文
+      - read 只返回被点名的参考文件，不夹带 SKILL.md 正文
+      - 未知 skill / 未知文件 / 不满足 requires 分别给出 KN-SKILL-001/002/003 且退出 2
+      - 调用前后工作目录无任何写入；skill 正文里的脚本块原样返回、不执行
+      - 连续两次调用的输出逐字节相同；`list` 输出不含时间戳与绝对路径
+      - 断网（proxy 指向不可达地址）时三条命令均成功
+    design: ["src/skill.rs::list", "src/skill.rs::get", "src/skill.rs::read", "docs/agent-surface.md", "spec/04-interfaces.md"]
+    tests:
+      - tests/skill.rs::skill_list_reports_every_embedded_skill
+      - tests/skill.rs::skill_errors_use_exit_2_and_codes
+      - tests/skill.rs::references_are_progressive_disclosure
+      - tests/skill.rs::version_pinning_and_requires
+      - tests/skill.rs::get_is_deterministic
+      - tests/skill.rs::skill_commands_write_nothing_and_do_not_execute_content
+      - tests/skill.rs::works_with_the_network_poisoned
+      - tests/skill.rs::list_filters_narrow_by_tool_and_tag
+      - tests/mcp.rs::skill_list_matches_cli
+      - tests/mcp.rs::skill_get_matches_cli
+      - tests/mcp.rs::skill_errors_are_tool_errors_not_rpc_errors
+      - src/skill.rs::every_embedded_skill_declares_the_required_fields
+      - src/skill.rs::content_is_chinese
+      - src/skill.rs::get_and_read_are_byte_exact
+      - src/skill.rs::requires_is_enforced
+      - src/skill.rs::filters_narrow_the_list
+      - src/skill.rs::list_is_deterministic_and_has_no_timestamps
+      - src/skill.rs::unknown_skill_and_file_use_stable_codes
     status: implemented

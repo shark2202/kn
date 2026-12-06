@@ -123,6 +123,14 @@ impl J {
         }
     }
 
+    pub fn as_u64(&self) -> Option<u64> {
+        match self {
+            J::UInt(u) => Some(*u as u64),
+            J::Int(i) => u64::try_from(*i).ok(),
+            _ => None,
+        }
+    }
+
     pub fn as_usize(&self) -> Option<usize> {
         match self {
             J::UInt(u) => Some(*u),

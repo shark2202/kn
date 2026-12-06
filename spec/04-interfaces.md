@@ -141,3 +141,57 @@ kn migrate --to 0.3 --apply
 ## 12. 契约变更的代价
 
 这四类契约（CLI 表面、JSON 字段、编译契约 C1–C6、分享顺序）一旦发布，改动就要同步三处：`src/`、`spec/requirements.yaml`、`tests/`。`cargo test --test traceability` 会在漏改时变红——这是"契约"与"愿望"的区别。
+
+## 13. MCP 与 skill 契约（FR-19 / FR-20）
+
+### 13.1 传输与生命周期
+
+```
+host ──spawn──> kn-mcp（stdin/stdout，换行分隔 JSON-RPC 2.0）──spawn──> 无
+```
+
+- **不开端口**：没有 socket、没有 HTTP、没有常驻进程。`NFR-01` 的离线约束因此继续成立。
+- 主机关闭 stdin 即退出；不写 pid 文件、不装服务。
+- `kn mcp` 是**代理**：按 `KN_MCP_BIN` → 与 `kn` 同目录 → `PATH` 查找 `kn-mcp`。
+  找不到就退出 `2` + `KN-MCP-001`——**不静默降级成空工具表**，否则主机分不清
+  "装坏了"和"这个引擎本来就没工具"。
+
+### 13.2 方法
+
+| 方法 | 结果 |
+| :--- | :--- |
+| `initialize` | `protocolVersion`（`2024-11-05`）+ `capabilities.tools` + `serverInfo` |
+| `tools/list` | 8 个工具，每个都带 `inputSchema` |
+| `tools/call` | `content[{type:"text",text:<JSON>}]` + `isError` |
+| `ping` | `{}` |
+| 未知方法 | JSON-RPC 错误 `-32601` |
+| 通知（无 `id`） | **不回复**（协议要求，测试钉住） |
+
+### 13.3 同源（可机检的那一条）
+
+| 操作 | 要求 | 判据 |
+| :--- | :--- | :--- |
+| `kn_lint` vs `kn lint --json` | 逐字节相同 | `tests/mcp.rs::lint_and_query_match_cli` |
+| `kn_query` vs `kn query --json` | 逐字节相同 | 同上 |
+| `skill_list` / `skill_get` vs CLI | 逐字节相同 | `tests/mcp.rs::skill_list_matches_cli`、`::skill_get_matches_cli` |
+
+实现上不是"两边各写一遍再对拍"，而是两边调用同一个函数；测试只是防止将来有人把它拆开。
+
+### 13.4 写入限制
+
+写工具（`kn_graph` / `kn_ingest` / `kn_init`）在 `--root` 下受限：越界以 **tool error**
+（`isError: true`）+ `KN-SEC-001` 拒绝，而不是 RPC 错误——诊断要给 agent 看见。
+`kn_ingest` 默认不 `--force`：重复摄入只报去重。
+
+### 13.5 skill 只读分发
+
+| 命令 | 返回 | 写盘 |
+| :--- | :--- | :--- |
+| `skill list [--tool T] [--tag X]` | name/description/version/tool/triggers/tags/references/sha256 | 否 |
+| `skill get <name>[@ver]` | SKILL.md 正文 + 文件索引（path/bytes/sha256） | 否 |
+| `skill read <name> <path>` | 单个参考文件正文 + sha256 | 否 |
+
+- 内容**编译期嵌入**（`include_str!`）：没有 manifest 文件可漂移，`sha256` 由内容算出。
+- 诊断码：`KN-SKILL-001` 未知 skill、`002` 未知文件、`003` requires 不满足；均退出 `2`。
+- 输出确定：无时间戳、无绝对路径（`tests/skill.rs::get_is_deterministic`）。
+- 不执行内容：`SKILL.md` 里的脚本块原样返回（`::skill_commands_write_nothing_and_do_not_execute_content`）。

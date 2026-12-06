@@ -32,8 +32,11 @@ src/ingest.rs    抽取 + SHA-256 缓存 -> raw/
 src/scaffold.rs  建库
 src/graph.rs     单文件 HTML 导出（零外部请求）
 src/json.rs      JSON 读写（无 serde_json：离线缓存里没有 ryu）
-src/main.rs      参数、退出码、人读输出
-src/bin/trace.rs 需求-设计链门禁
+src/main.rs      参数、退出码、人读输出（含 `skill` / `mcp` 子命令）
+src/mcp.rs       MCP 服务（stdio JSON-RPC 2.0）与 8 个工具
+src/skill.rs     内嵌 skill registry（编译期 include_str!，只读）
+src/hash.rs      SHA-256（ingest 缓存与 skill sha256 共用）
+src/bin/         kn-mcp（MCP 服务入口）· trace（需求-设计链门禁）
 ```
 
 数据流是单向的，没有全局状态：
@@ -120,6 +123,9 @@ src/bin/trace.rs 需求-设计链门禁
 - 不检查 UTF-8 解码失败、不检查未闭合围栏（上游会报警告并跳过 `--fix`）；我这里读文件用 `errors="replace"`，坏字节会以替换字符出现在正文里，不产生信号。
 - `graph --out` 把笔记正文前 4000 字符内嵌进 HTML，超出部分标注 `[truncated]`。
 - 无并发保护：多个 `kn` 进程同时写同一个 vault 的 `.ingest_cache.json` 会互相覆盖（单机单用户定位下可接受）。
+- **MCP 只实现工具面**：没有 `resources` / `prompts` / `sampling`，也没有 SSE 或 HTTP 传输。主机若要求这几项，需要再扩。
+- **没有外部 skill 入口**：`docs/agent-surface.md` §5.3 提到的 `--allow-external` + sha256 白名单未实现；
+  目前只有编译期嵌入的 5 个 skill，因此不存在"从磁盘加载任意 skill"的攻击面。
 - **CJK 分词是自己加的，不是上游行为**：上游用 `\w+`，中文整句会成为一个 token，`分-区` 命不中
   `按天分区`。本引擎对无空格文字（CJK/假名/谚文）同时索引**单字与二元组**，查询侧用同一函数，
   所以 `分区` 与单字 `分` 都能命中。代价是无空格文本的 token 数约 2 倍（内存里现算，不落盘）。

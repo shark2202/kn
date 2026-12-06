@@ -2,9 +2,9 @@
 
 对等基线：`GoogleCloudPlatform/knowledge-compiler` v1.3.2 @ `8d6e9e0` · 规范：OKF v0.3
 
-需求 26 条（已实现 15 · 已设计未实现 1 · 显式推迟 10）· 测试 66 个（已追溯 65）· 设计引用 45 条 · 测试引用 70 条
+需求 28 条（已实现 17 · 已设计未实现 1 · 显式推迟 10）· 测试 89 个（已追溯 88）· 设计引用 56 条 · 测试引用 93 条
 
-## 已实现（15）
+## 已实现（17）
 
 | 需求 | 标题 | 来源 | 设计 | 测试 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -23,6 +23,8 @@
 | **NFR-05** | 符号链接根目录不导致静默失效 | 实测：上游在 macOS 上 2 个测试红（research.md §6.4） | `src/vault.rs::Vault`<br>`src/vault.rs::Vault` | 1 个 |
 | **NFR-07** | 可审计 | upstream: log.md §9 + generated/verified 时间戳 | `src/lint.rs::check_log_headings`<br>`src/lint.rs::check_log_headings` | 2 个 |
 | **NFR-08** | 跨实现对拍 | 自定：合规声明不算证据 | `tests/parity.rs::comparable`<br>`tests/parity.rs::comparable` | 2 个 |
+| **FR-19** | MCP 面（stdio JSON-RPC，8 个工具，与 CLI 同源） | docs/agent-surface.md §4（本仓库设计，非上游） | `src/mcp.rs::serve`<br>`src/mcp.rs::serve`<br>`src/mcp.rs::serve`<br>`src/mcp.rs::serve`<br>`src/mcp.rs::serve`<br>`src/mcp.rs::serve` | 5 个 |
+| **FR-20** | skill 只读分发（内嵌、确定、不写盘） | docs/agent-surface.md §3.2、§5（本仓库设计，非上游） | `src/skill.rs::list`<br>`src/skill.rs::list`<br>`src/skill.rs::list`<br>`src/skill.rs::list`<br>`src/skill.rs::list` | 18 个 |
 
 ## 已设计未实现（1）
 
