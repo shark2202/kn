@@ -2,7 +2,7 @@
 
 对等基线：`GoogleCloudPlatform/knowledge-compiler` v1.3.2 @ `8d6e9e0` · 规范：OKF v0.3
 
-需求 26 条（已实现 15 · 已设计未实现 1 · 显式推迟 10）· 测试 62 个（已追溯 61）· 设计引用 45 条 · 测试引用 66 条
+需求 26 条（已实现 15 · 已设计未实现 1 · 显式推迟 10）· 测试 64 个（已追溯 63）· 设计引用 45 条 · 测试引用 68 条
 
 ## 已实现（15）
 
@@ -18,7 +18,7 @@
 | **FR-12** | 单文件交互式图导出 | upstream: vault-graph --export | `src/graph.rs::export_html`<br>`src/graph.rs::export_html` | 1 个 |
 | **NFR-01** | 本地优先，零外部请求 | upstream: 离线门禁 + 本地优先声明 | `src/graph.rs::export_html`<br>`src/graph.rs::export_html` | 1 个 |
 | **NFR-02** | 确定性与幂等 | upstream: 确定性 CLI 声明 | `src/scaffold.rs::init_vault`<br>`src/scaffold.rs::init_vault` | 2 个 |
-| **NFR-03** | 退出码与 JSON 契约 | upstream: STABILITY.md 0/1/2 | `src/main.rs::main`<br>`src/main.rs::main` | 5 个 |
+| **NFR-03** | 退出码与 JSON 契约 | upstream: STABILITY.md 0/1/2 | `src/main.rs::main`<br>`src/main.rs::main` | 7 个 |
 | **NFR-04** | 输入安全 | upstream: 16 KiB 上限 + 禁 anchor/alias/tag + 路径包含检查 | `src/yaml.rs::parse`<br>`src/yaml.rs::parse` | 12 个 |
 | **NFR-05** | 符号链接根目录不导致静默失效 | 实测：上游在 macOS 上 2 个测试红（research.md §6.4） | `src/vault.rs::Vault`<br>`src/vault.rs::Vault` | 1 个 |
 | **NFR-07** | 可审计 | upstream: log.md §9 + generated/verified 时间戳 | `src/lint.rs::check_log_headings`<br>`src/lint.rs::check_log_headings` | 2 个 |

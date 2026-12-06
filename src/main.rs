@@ -212,7 +212,13 @@ fn cmd_ingest(args: &Args) -> ExitCode {
 }
 
 fn cmd_lint(args: &Args) -> ExitCode {
-    let root = args.vault_start();
+    // Same guard as query/ingest/graph. Without it, `lint --vault /nope` walked an
+    // empty tree and reported "healthy · 0 md files" with exit 0 — a false green on a
+    // path that does not exist.
+    let root = match resolve_vault(args) {
+        Ok(root) => root,
+        Err(code) => return code,
+    };
     let report = match run_lint(&root, args.bool("--strict")) {
         Ok(report) => report,
         Err(error) => return fail_usage(&format!("lint failed: {error}")),

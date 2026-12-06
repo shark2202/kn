@@ -172,6 +172,26 @@ fn cli_missing_vault_is_exit_2() {
 }
 
 #[test]
+fn cli_lint_missing_vault_is_exit_2() {
+    // Regression: this used to print "healthy · 0 md files" and exit 0, because lint was
+    // the only command that skipped the vault-existence guard.
+    let tmp = scratch("cli-lint-missing");
+    let missing = tmp.join("definitely-not-a-vault");
+    let missing_str = missing.to_string_lossy().into_owned();
+    assert_eq!(run(&["lint", "--vault", &missing_str]), 2);
+    assert_eq!(run(&["lint", "--vault", &missing_str, "--json"]), 2);
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn vault_load_rejects_non_vault_path() {
+    let tmp = scratch("load-missing");
+    let missing = tmp.join("nope");
+    assert!(Vault::load(&missing).is_err(), "library must not load a non-vault");
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
 fn cli_query_exit_code_without_hits() {
     let tmp = scratch("cli-query");
     let vault = tmp.join("vault");

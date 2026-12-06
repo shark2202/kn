@@ -395,6 +395,7 @@ requirements:
     statement: 0=通过、1=有发现、2=用法/IO 错误；--json 输出可被 json.loads 解析且字段名稳定。
     acceptance:
       - 健康库 lint 退出 0、缺陷库退出 1、找不到 vault 退出 2
+      - 对不存在的库路径，lint 必须退出 2（不是「healthy · 0 md files」的 0）
       - lint --json 可解析
     design: ["src/main.rs::main", "src/main.rs::parse_args"]
     tests:
@@ -403,6 +404,8 @@ requirements:
       - tests/engine.rs::cli_json_report_is_parseable
       - src/json.rs::roundtrip_report_shapes
       - src/json.rs::escapes_control_and_unicode
+      - tests/engine.rs::cli_lint_missing_vault_is_exit_2
+      - tests/engine.rs::vault_load_rejects_non_vault_path
     status: implemented
 
   - id: NFR-04

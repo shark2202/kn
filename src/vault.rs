@@ -229,6 +229,12 @@ impl Vault {
         // Resolve first: on macOS /var is a symlink to /private/var, and an unresolved root
         // makes every containment check fail silently (notes read as zero, report "healthy").
         let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+        if !root.is_dir() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                format!("vault path is not a directory: {}", root.display()),
+            ));
+        }
         let mut vault = Vault {
             root: root.clone(),
             ..Default::default()
