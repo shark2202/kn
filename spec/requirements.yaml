@@ -580,3 +580,26 @@ requirements:
       - tests/self_contained.rs::does_not_read_outside_its_own_tree
       - tests/self_contained.rs::no_sibling_project_is_required_to_build_or_test
     status: implemented
+  - id: NFR-10
+    title: 内置使用手册（每条命令自答，且自答不执行）
+    source: "自定（用户要求：内置手册，不要额外操作手册）"
+    corruption: 无（可用性）
+    statement: >
+      手册内置在二进制里，不另附文档：`kn --help` 列出全部命令，`kn <cmd> --help` 与
+      `kn help <topic>` 给出同一页细节，解释命令时**不执行**该命令；agent 面向的手册是
+      内嵌 skill（`kn skill list` → `kn skill get <name>`）。帮助文本与命令表同源（由同一张
+      表生成），所以命令清单不会和细节漂移。
+    acceptance:
+      - 10 个主题（init/ingest/lint/query/graph/skill/skill list/skill get/skill read/mcp）的 `--help` 均退出 0，stdout 非空并含自身 usage，stderr 为空
+      - 在无 vault 的空目录里 `kn lint --help` 退出 0（证明只打印、未执行）
+      - `kn <topic> --help` 与 `kn help <topic>` 输出逐字节相同
+      - 全局 help 列出全部命令，并指向 `--help` 与 `kn skill list`
+      - 未知主题与无参数均为退出码 2（无参数仍打印手册）
+    design: ["src/main.rs::command_help", "src/main.rs::global_help", "README.md"]
+    tests:
+      - tests/help.rs::every_topic_has_help_that_does_not_execute
+      - tests/help.rs::help_matches_the_hyphen_hyphen_form
+      - tests/help.rs::global_help_lists_every_command
+      - tests/help.rs::unknown_topic_and_no_arguments_are_usage_errors
+      - tests/help.rs::short_h_is_the_same_as_help
+    status: implemented

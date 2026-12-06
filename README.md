@@ -48,7 +48,7 @@
 ```bash
 cd kn
 cargo build --release            # 产物 target/release/{kn,kn-mcp}
-cargo test                       # 89 个测试
+cargo test                       # 97 个测试
 cargo run --bin trace -- --check # 需求-设计链门禁
 
 # 1) 建库（幂等，已存在的文件不动）
@@ -102,6 +102,16 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' | kn-
 **同源**：同一操作经 CLI 与 MCP 返回逐字节相同的 JSON（两边调用同一个函数，测试钉住）。
 写工具在 `--root` 下受限，越界以 `KN-SEC-001` 拒绝。
 
+**内置手册（NFR-10）**——不需要另附操作手册：
+
+```bash
+kn --help                  # 列出全部命令
+kn lint --help             # 单个命令的细节；只打印，不执行
+kn help skill get          # 与 kn skill get --help 同一页
+```
+
+agent 面向的手册就是内嵌 skill 本身：`kn skill list` → `kn skill get <name>`。
+
 **skill**（5 个，编译期嵌入二进制，全程中文，只读分发、不写盘、不安装、不执行）：
 
 ```bash
@@ -124,7 +134,7 @@ skill 调用**零写入**，内容里的脚本块原样返回、不执行。
 ## 测试
 
 ```bash
-cargo test                          # 89 个：lib 42 + engine 13 + lint 15 + mcp 8 + skill 8 + parity 2 + traceability 1
+cargo test                          # 97 个：lib 42 + engine 13 + lint 15 + mcp 8 + skill 8 + help 5 + self_contained 3 + parity 2 + traceability 1
 KN_UPSTREAM=/path/to/knowledge-compiler cargo test --test parity -- --nocapture
                                     # 实跑上游引擎对拍（不设则跳过：无 clone 即无对拍证据）
 ```
@@ -139,6 +149,8 @@ KN_UPSTREAM=/path/to/knowledge-compiler cargo test --test parity -- --nocapture
 | `tests/parity.rs` | `not_implemented` 的自我一致性（离线）+ 与上游逐字段一致（需 clone） |
 | `tests/mcp.rs` | MCP 协议形状、CLI/MCP 同源、写工具 confinement |
 | `tests/skill.rs` | skill 只读、确定、断网可用、稳定诊断码 |
+| `tests/help.rs` | 内置手册：每个命令都有页，且解释命令不执行命令 |
+| `tests/self_contained.rs` | 单一产物：空 $HOME 可用、文档无跨仓库指引、无仓库外依赖 |
 | `tests/traceability.rs` | 需求 → 设计 → 测试的链没有断 |
 
 ## 目录

@@ -16,31 +16,210 @@ use kn::vault::{find_vault_root, Vault};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-const HELP: &str = r#"kn — local-first OKF v0.3 knowledge-vault engine
+/// One entry per help topic. The global page is generated from these, so the command list
+/// and the per-command details cannot drift apart.
+struct CommandSpec {
+    topic: &'static str,
+    usage: &'static str,
+    summary: &'static str,
+    detail: &'static str,
+}
 
-USAGE:
-    kn <command> [options]
-
-COMMANDS:
-    init <path> [--title <T>] [--json]     scaffold a new vault
-    ingest <target> [--vault <V>] [--force] [--json]
-                                            extract a file or directory into raw/
-    lint [--vault <V>] [--strict] [--json]  check links, conformance, trust, staleness
-    query <text> [--vault <V>] [--limit N] [--json]
-                                            rank notes with multi-field BM25
-    graph [--vault <V>] [--out <F>]        export a standalone interactive graph
-    skill list [--tool <T>] [--tag <X>] [--json]
-    skill get <name>[@version] [--json]    read the embedded SKILL.md (read-only)
-    skill read <name> <path> [--json]      read one embedded reference file
-    mcp [--root <dir>]                     start kn-mcp (stdio); requires both binaries
-
-EXIT CODES:
+const EXIT_CODES: &str = "EXIT CODES:
     0  success / healthy
     1  findings (lint unhealthy, --strict warnings, or query with no hits)
-    2  usage or I/O error
+    2  usage or I/O error";
 
-SPEC: OKF v0.3 (see spec/ and docs/)
-"#;
+const COMMANDS: &[CommandSpec] = &[
+    CommandSpec {
+        topic: "init",
+        usage: "kn init <path> [--title <T>] [--json]",
+        summary: "scaffold a new OKF v0.3 vault",
+        detail: r#"kn init <path> [--title <T>] [--json]
+
+Create the bundle layout: raw/assets/, wiki/{sources,entities,concepts,patterns,synthesis}/,
+root index.md (okf_version, title, description), log.md, purpose.md, and frontmatter-free
+wiki/**/index.md. Existing files are never overwritten — re-running is safe.
+
+Exit:   0 created (possibly nothing to do) | 2 cannot write
+
+Then:   kn lint --vault <path>   # a fresh vault must be healthy
+        compile raw/ into wiki/ by hand or with an agent (spec/04-interfaces.md §2)"#,
+    },
+    CommandSpec {
+        topic: "ingest",
+        usage: "kn ingest <target> [--vault <V>] [--force] [--json]",
+        summary: "extract a file or directory into raw/, deduplicated by SHA-256",
+        detail: r#"kn ingest <target> [--vault <V>] [--force] [--json]
+
+Supported: .md .markdown .txt .html .htm. Office and PDF are NOT supported — export them
+first. A URL is not accepted; save the page and ingest the file.
+
+Deduplication is by SHA-256 of the source bytes (.ingest_cache.json). A repeated ingest
+reports `cached` and writes nothing; `--force` rewrites.
+
+Exit:   0 ingested or already cached
+        2 target missing, or an explicitly named file has an unsupported type
+           (a bulk directory scan only records such files under `skipped`)"#,
+    },
+    CommandSpec {
+        topic: "lint",
+        usage: "kn lint [--vault <V>] [--strict] [--json]",
+        summary: "check links, conformance, trust tiers, staleness",
+        detail: r#"kn lint [--vault <V>] [--strict] [--json]
+
+Two health lines:
+  is_healthy     no broken links, no table pipe violations, no missing frontmatter,
+                 no schema errors            -> this vault is broken
+  strict_passed  the above plus no orphans, no unindexed notes, no dangling footnotes,
+                 no stale notes, no log order problems -> nobody maintains it
+
+`not_implemented` lists checks this engine does NOT perform. It means "not checked", never
+"checked and fine".
+
+Exit:   0 healthy | 1 findings (with --strict: warnings count) | 2 not a vault"#,
+    },
+    CommandSpec {
+        topic: "query",
+        usage: "kn query <text> [--vault <V>] [--limit N] [--json]",
+        summary: "rank notes with multi-field BM25 (no index files)",
+        detail: r#"kn query <text> [--vault <V>] [--limit N] [--json]
+
+Okapi BM25 (k1=1.5, b=0.75), weighted per field: title 3.0 / aliases 2.5 / tags 2.0 /
+headings 1.5 / body 1.0. Computed on every call; there is no index to rebuild.
+
+Spaceless text (CJK, kana, hangul) is indexed as unigrams AND bigrams, so `分区` matches
+inside `未分区的日批表` and a single character query still works.
+
+Output: path, title, score, excerpt — read `path` and open the note; the excerpt only
+tells you whether it is worth opening.
+
+Exit:   0 hits | 1 no hits | 2 not a vault"#,
+    },
+    CommandSpec {
+        topic: "graph",
+        usage: "kn graph [--vault <V>] [--out <F>]",
+        summary: "export a single self-contained HTML graph",
+        detail: r#"kn graph [--vault <V>] [--out <F>]
+
+One file, no server, no network: the HTML embeds nodes, edges and note bodies (truncated at
+4000 characters and marked). Open it directly in a browser.
+
+Counting: a node is a note (root files and raw/ included); an edge is a deduplicated
+inbound note pair — two notes linking each other twice still make one edge. The graph is for
+locating notes, not for reading them.
+
+Exit:   0 written | 2 not a vault or cannot write"#,
+    },
+    CommandSpec {
+        topic: "skill",
+        usage: "kn skill list|get|read ...",
+        summary: "read the embedded skills (read-only, never installs)",
+        detail: r#"kn skill list [--tool <T>] [--tag <X>] [--json]
+kn skill get <name>[@version] [--json]
+kn skill read <name> <path> [--json]
+
+The skills ship inside the binary (compile-time embedded, no manifest file), so they cannot
+drift from the engine that serves them. Nothing is written, installed or executed: `get`
+returns SKILL.md plus a file index, `read` returns one reference file.
+
+Diagnostics: KN-SKILL-001 unknown skill | KN-SKILL-002 unknown file |
+             KN-SKILL-003 requires not satisfied            (all exit 2)
+
+`kn skill list` then `kn skill get kn-compile-wiki` is the whole manual for an agent.
+`kn skill <sub> --help` prints the details of one subcommand."#,
+    },
+    CommandSpec {
+        topic: "skill list",
+        usage: "kn skill list [--tool <T>] [--tag <X>] [--json]",
+        summary: "list skill metadata",
+        detail: r#"kn skill list [--tool <T>] [--tag <X>] [--json]
+
+Returns name, description, version, tool, applies_to, triggers, tags, requires, reference
+paths and the sha256 of SKILL.md. Metadata only — no file bodies, no timestamps, no
+absolute paths, so two runs are byte-identical.
+
+Exit:   0 always (an empty list is a valid answer)"#,
+    },
+    CommandSpec {
+        topic: "skill get",
+        usage: "kn skill get <name>[@version] [--json]",
+        summary: "read SKILL.md verbatim plus a file index",
+        detail: r#"kn skill get <name>[@version] [--json]
+
+Returns content (SKILL.md verbatim), sha256 over that content, and a file index
+(path/bytes/sha256 per reference). The index deliberately omits reference bodies — that is
+what `kn skill read` is for.
+
+`@version` pins the tool version the skill must run under.
+
+Exit:   0 found | 2 KN-SKILL-001 unknown skill, or KN-SKILL-003 requires not satisfied"#,
+    },
+    CommandSpec {
+        topic: "skill read",
+        usage: "kn skill read <name> <path> [--json]",
+        summary: "read one embedded reference file",
+        detail: r#"kn skill read <name> <path> [--json]
+
+Returns one reference file verbatim plus its sha256. Progressive disclosure: read this only
+when SKILL.md tells you to.
+
+Exit:   0 found | 2 KN-SKILL-002 unknown file (or 001/003 as for `get`)"#,
+    },
+    CommandSpec {
+        topic: "mcp",
+        usage: "kn mcp [--root <dir>]",
+        summary: "start the MCP server (stdio) via kn-mcp",
+        detail: r#"kn mcp [--root <dir>]
+
+Proxy to the kn-mcp binary: $KN_MCP_BIN, then the directory holding kn, then $PATH. If it is
+not found this exits 2 with KN-MCP-001 — it never degrades into an empty tool list, because
+a host cannot tell a broken install from an engine without tools.
+
+Transport is stdin/stdout (newline-delimited JSON-RPC 2.0). No port is opened, no daemon is
+left behind. Tools: kn_lint kn_query kn_graph kn_ingest kn_init skill_list skill_get
+skill_read. `--root` confines the write tools; escaping yields KN-SEC-001.
+
+Exit:   0 server closed stdin | 2 kn-mcp missing or failed to start"#,
+    },
+];
+
+fn global_help() -> String {
+    let mut out = String::from(
+        "kn — local-first OKF v0.3 knowledge-vault engine\n\nUSAGE:\n    kn <command> [options]\n    kn <command> --help        details for one command\n",
+    );
+    out.push_str("\nCOMMANDS:\n");
+    for spec in COMMANDS {
+        // Only top-level topics are listed here; `skill list|get|read` have their own pages.
+        if spec.topic.contains(' ') {
+            continue;
+        }
+        out.push_str(&format!("    {:<52}{}\n", spec.usage, spec.summary));
+    }
+    out.push_str(&format!("\n{EXIT_CODES}\n"));
+    out.push_str("\nThe agent-facing manual is embedded: `kn skill list`, then `kn skill get <name>`.\n");
+    out
+}
+
+/// Detail page for one topic (`lint`, `skill get`, ...).
+fn command_help(topic: &str) -> Option<String> {
+    let topic = topic.trim();
+    COMMANDS
+        .iter()
+        .find(|spec| spec.topic == topic)
+        .map(|spec| format!("{}\n\n{EXIT_CODES}\n", spec.detail))
+}
+
+/// Resolve which help page a parsed command line is asking for.
+fn help_topic(args: &Args) -> String {
+    match args.command.as_str() {
+        "skill" => match args.positional.first().map(String::as_str) {
+            Some(sub @ ("list" | "get" | "read")) => format!("skill {sub}"),
+            _ => "skill".to_string(),
+        },
+        other => other.to_string(),
+    }
+}
 
 struct Args {
     command: String,
@@ -85,6 +264,8 @@ fn parse_args(raw: Vec<String>) -> Result<Args, String> {
             } else {
                 bools.insert(flag);
             }
+        } else if arg == "-h" {
+            bools.insert("--help".to_string());
         } else {
             positional.push(arg);
         }
@@ -135,25 +316,65 @@ fn resolve_vault(args: &Args) -> Result<PathBuf, ExitCode> {
 fn main() -> ExitCode {
     let raw: Vec<String> = std::env::args().skip(1).collect();
     if raw.is_empty() {
-        print!("{HELP}");
+        // No arguments is not an error worth an error code, but it is a usage request.
+        print!("{}", global_help());
         return ExitCode::from(2);
     }
     if raw[0] == "--version" || raw[0] == "-V" {
         println!("kn {VERSION}");
         return ExitCode::SUCCESS;
     }
-    if raw[0] == "--help" || raw[0] == "-h" || raw[0] == "help" {
-        print!("{HELP}");
+    if raw[0] == "--help" || raw[0] == "-h" {
+        print!("{}", global_help());
         return ExitCode::SUCCESS;
     }
+    if raw[0] == "help" {
+        // `kn help <topic>` mirrors `kn <topic> --help`; both come from the same table.
+        match raw.get(1) {
+            // `kn help skill get` must reach the same page as `kn skill get --help`, so the
+            // whole tail is tried as a topic before falling back to its first word.
+            Some(_) => match command_help(&raw[1..].join(" ")).or_else(|| command_help(&raw[1])) {
+                Some(page) => {
+                    print!("{page}");
+                    return ExitCode::SUCCESS;
+                }
+                None => {
+                    eprintln!("error: unknown help topic '{}' (try `kn --help`)", raw[1..].join(" "));
+                    return ExitCode::from(2);
+                }
+            },
+            None => {
+                print!("{}", global_help());
+                return ExitCode::SUCCESS;
+            }
+        }
+    }
     if raw[0] == "mcp" {
-        // Pass everything through verbatim: the proxy must not interpret the server's flags.
+        if raw.iter().any(|arg| arg == "--help" || arg == "-h") {
+            print!("{}", command_help("mcp").unwrap_or_else(global_help));
+            return ExitCode::SUCCESS;
+        }
+        // Everything else passes through verbatim: the proxy must not interpret kn-mcp's flags.
         return cmd_mcp(&raw[1..]);
     }
     let args = match parse_args(raw) {
         Ok(args) => args,
         Err(message) => return fail_usage(&message),
     };
+    if args.bool("--help") {
+        // Must not execute: `kn lint --help` used to run lint and fail for lack of a vault.
+        let topic = help_topic(&args);
+        match command_help(&topic) {
+            Some(page) => {
+                print!("{page}");
+                return ExitCode::SUCCESS;
+            }
+            None => {
+                print!("{}", global_help());
+                return ExitCode::SUCCESS;
+            }
+        }
+    }
     match args.command.as_str() {
         "init" => cmd_init(&args),
         "skill" => cmd_skill(&args),
