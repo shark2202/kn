@@ -10,6 +10,7 @@
 | [`docs/research.md`](docs/research.md) | 上游调研：仓库解剖、设计内核、我实测到的弱点 |
 | [`docs/design.md`](docs/design.md) | 实现设计：模块、契约、决策记录、已知边界 |
 | [`docs/parity.md`](docs/parity.md) | 与上游 `vault-lint` 的对拍：历史实测 + 现在怎么复跑 |
+| [`docs/agent-surface.md`](docs/agent-surface.md) | 面向 agent 的 MCP / CLI / Skill 设计（当前 CLI 已实现；MCP 与 skill 为计划） |
 
 ## 它是什么
 
@@ -23,6 +24,22 @@
 | 验证没失效 | `trust_tier_counts`（`verified[].at >= generated.at`） | 内容重新生成后，旧验收自动作废 |
 | 该过期的过期 | `stale_notes`（解析不了 = 过期） | fail-closed：无法判定时宁可误报 |
 | 矛盾是显式的 | `epistemic_edge_counts`（`x-kc-contradicts` 等） | 五类认识论边，而非只有「相关」 |
+
+## 面向 agent 的接口
+
+**当前（已实现）**：
+
+- **CLI**：`init` / `ingest` / `lint` / `query` / `graph`；`--json` 字段稳定；退出码 `0/1/2`。
+- **编译契约**：agent 按 `spec/04-interfaces.md` §2 的 C1–C6 写 `wiki/`；引擎只提供判据，不提供生成器。
+
+**计划（设计稿，未实现）**：
+
+- **MCP**：`kn-mcp`（stdio）+ `kn mcp` 代理；工具面 `kn_lint` / `kn_query` / `kn_graph` / `kn_ingest` / `kn_init`。
+- **Skill**：`kn skill list/get/read` 与 MCP `skill_list/get/read`；只读分发，agent 自己决定存哪。
+
+详见 [`docs/agent-surface.md`](docs/agent-surface.md)；跨工具设计见 `onto` 仓库的 `10-agent-surface.md`。
+
+**边界**：`kn` 不假设 agent 宿主、不自动安装 skill、不写 agent 目录；MCP 走 stdio，不违反离线约束。
 
 ## 构建与快速开始
 
@@ -106,14 +123,21 @@ kn/
 │   └── bin/trace.rs   需求-设计链门禁
 ├── tests/          Rust 测试 + 两个 fixture（green-vault / broken-vault）
 ├── spec/           需求-设计链（唯一的需求事实源）
-└── docs/           调研 / 设计 / 对拍
+└── docs/           调研 / 设计 / 对拍 / agent 接口
 ```
 
 ## 已知边界
 
-不实现：会话蒸馏、就地修正（`--fix`）、团队分享、Office/PDF 抽取、常驻服务、3D 渲染。
+不实现：会话蒸馏、就地修正（`--fix`）、团队分享、Office/PDF 抽取、常驻服务、3D 渲染；MCP 与 skill 分发尚未实现（设计见 [`docs/agent-surface.md`](docs/agent-surface.md)）。
 不检查：漂移合成、未链接提及、缩进式代码块内的链接。
 详见 [`docs/design.md`](docs/design.md) §7 与 [`docs/parity.md`](docs/parity.md) §5。
+
+## 与 onto / ERKE 的关系
+
+- `kn`：L1/L2 证据与 Markdown 知识资产；健康门禁。
+- `onto`：L3 结构化本体；类型/约束/证据/版本/导出。
+- 两者目前**没有自动桥**：`kn` 的 `sources[].id` + `raw/` SHA-256 与 `onto` 的 `Evidence(source_id, locator, excerpt_hash)` 尚未对齐；跨工具设计见 `onto` 仓库的 `09`（Q-08）与 `10`。
+- ERKE 是方法：`kn` 负责证据与知识资产，`onto` 负责形式化模型，编排与治理由外部 orchestrator + 人审承担。
 
 ## License
 
